@@ -1,1 +1,20 @@
 # universe-music-v2
+
+
+## Sumber musik
+
+`HybridSource` memakai InnerTubeX dulu, lalu NewPipeExtractor kalau gagal (search maupun stream).
+
+## Build
+
+GitHub: tab **Actions** → **Build APK** → unduh artifact `universe-music-debug`.
+
+Lokal: JDK 21, Android SDK 37, Gradle 9.8.2, lalu `gradle :app:assembleDebug`.
+
+## Catatan
+
+Memakai API YouTube yang tidak resmi: bisa rusak kapan saja dan dapat melanggar ketentuan YouTube.
+
+## Lisensi
+
+GPL-3.0
