@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -174,9 +175,9 @@ private fun Queue(vm: AppViewModel) {
                         onMenu = { vm.sheet = Sheet.TrackMenu(track) },
                     )
                 }
-                IconButton({ vm.player?.moveMediaItem(i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Naikkan") }
-                IconButton({ vm.player?.moveMediaItem(i, i + 1) }, enabled = i < vm.queue.lastIndex) { Icon(Icons.Filled.KeyboardArrowDown, "Turunkan") }
-                IconButton({ vm.player?.removeMediaItem(i) }, enabled = i != vm.index) { Icon(Icons.Filled.Close, "Hapus") }
+                IconButton({ vm.player?.moveMediaItem(i, i - 1) }, enabled = i > 0, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.KeyboardArrowUp, "Naikkan") }
+                IconButton({ vm.player?.moveMediaItem(i, i + 1) }, enabled = i < vm.queue.lastIndex, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Turunkan") }
+                IconButton({ vm.player?.removeMediaItem(i) }, enabled = i != vm.index, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "Hapus") }
             }
         }
     }
