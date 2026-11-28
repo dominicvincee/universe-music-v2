@@ -1,5 +1,10 @@
 package com.universe.music.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -55,33 +60,40 @@ import java.io.File
 import com.universe.music.source.Track
 
 @Composable
-fun Header(title: String, onAccount: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Row(Modifier.clickable(onClickLabel = "Buka menu akun", onClick = onAccount), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(44.dp)
-            Column(Modifier.padding(start = 12.dp)) {
-                Text("UNIVERSE", fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                Text("MUSIC", color = Pink, fontSize = 12.sp, letterSpacing = 6.sp)
-            }
-        }
-        Text(
-            title,
-            color = Teal,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 2.sp,
-            modifier = Modifier.padding(top = 14.dp),
-        )
+fun Logo(modifier: Modifier = Modifier) {
+    Text(
+        "UNIVERSE\nMUSIC",
+        modifier = modifier,
+        textAlign = TextAlign.Center,
+        style = TextStyle(
+            brush = Brush.linearGradient(listOf(Teal, Color(0xFFB9A4FF), Pink)),
+            fontSize = 19.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Black,
+            fontStyle = FontStyle.Italic,
+        ),
+    )
+}
+
+/** Judul halaman di kiri dengan tombol aksi di kanan. */
+@Composable
+fun ScreenTitle(title: String, actions: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        actions()
     }
 }
 
-/** Foto profil; sebelum dipilih, memakai logo aplikasi. */
+/** Foto profil; sebelum dipilih, memakai karakter bawaan. */
 @Composable
 fun Avatar(size: Dp) {
-    val modifier = Modifier.size(size).clip(Hexagon).border(1.dp, Teal, Hexagon)
+    val modifier = Modifier.size(size).clip(CircleShape).border(2.dp, Glow, CircleShape)
     val photo = Store.photo
     if (photo == null) {
-        Image(painterResource(R.drawable.logo), null, modifier, contentScale = ContentScale.Crop)
+        Image(painterResource(R.drawable.art_avatar), null, modifier, contentScale = ContentScale.Crop)
     } else {
         AsyncImage(File(photo), null, modifier, contentScale = ContentScale.Crop)
     }
@@ -89,11 +101,9 @@ fun Avatar(size: Dp) {
 
 @Composable
 fun SectionTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 4.dp, height = 18.dp).background(Pink))
-        Spacer(Modifier.width(8.dp))
-        Text(title, color = Teal, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-        if (action != null) TextButton(onAction) { Text(action, fontSize = 12.sp) }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        if (action != null) TextButton(onAction) { Text("$action  ›", fontSize = 13.sp, color = Dim) }
     }
 }
 
@@ -122,7 +132,7 @@ fun TrackRow(
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track.thumbnailUrl, 52.dp)
+        Artwork(track.thumbnailUrl, 50.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 track.title,
@@ -132,7 +142,7 @@ fun TrackRow(
             )
             Text(track.artist, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onMenu) { Icon(Icons.Filled.MoreVert, "Opsi lagu", tint = Dim) }
+        IconButton(onMenu) { Icon(Icons.Filled.MoreVert, "Song options", tint = Dim) }
     }
     }
 }
@@ -168,7 +178,7 @@ private fun SwipeToQueue(key: String, onQueue: (() -> Unit)?, content: @Composab
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.QueueMusic,
-                    "Tambahkan ke antrean",
+                    "Add to queue",
                     tint = if (offset >= threshold) Night else Teal,
                 )
             }
@@ -179,8 +189,8 @@ private fun SwipeToQueue(key: String, onQueue: (() -> Unit)?, content: @Composab
 
 @Composable
 fun TrackCard(track: Track, onClick: () -> Unit) {
-    Column(Modifier.width(132.dp).clickable(onClick = onClick)) {
-        Artwork(track.thumbnailUrl, 132.dp, Modifier.border(NeonBorder, Chamfer))
+    Column(Modifier.width(104.dp).clickable(onClick = onClick)) {
+        Artwork(track.thumbnailUrl, 104.dp)
         Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         Text(track.artist, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp)
     }
@@ -198,7 +208,7 @@ fun StateNotice(state: Loadable?, onRetry: () -> Unit) {
             CircularProgressIndicator()
         } else {
             Text(state.error.orEmpty(), color = Dim)
-            Button(onRetry, shape = Chamfer) { Text("Coba lagi") }
+            Button(onRetry, shape = Chamfer) { Text("Try again") }
         }
     }
 }

@@ -1,5 +1,13 @@
 package com.universe.music.ui
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.audiofx.AudioEffect
@@ -61,7 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun displayName() = Store.name.ifBlank { "Pendengar" }
+private fun displayName() = Store.name.ifBlank { "Listener" }
 
 /** Panel samping yang muncul saat emblem di kiri atas ditekan. */
 @Composable
@@ -84,18 +92,18 @@ fun AccountDrawer(vm: AppViewModel) {
                     Avatar(56.dp)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(displayName(), fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("Lihat profil", color = Dim, fontSize = 13.sp)
+                        Text("View profile", color = Dim, fontSize = 13.sp)
                     }
                 }
                 HorizontalDivider(color = Dim.copy(alpha = .25f))
-                MenuRow(Icons.Filled.History, "Baru diputar") {
+                MenuRow(Icons.Filled.History, "Recently played") {
                     go {
                         vm.selectTab(Tab.LIBRARY)
                         vm.open(Page.History)
                     }
                 }
-                MenuRow(Icons.Filled.Bedtime, "Pewaktu tidur") { go { vm.sheet = Sheet.Timer } }
-                MenuRow(Icons.Filled.Settings, "Pengaturan dan privasi") { go { vm.open(Page.Settings) } }
+                MenuRow(Icons.Filled.Bedtime, "Sleep timer") { go { vm.sheet = Sheet.Timer } }
+                MenuRow(Icons.Filled.Settings, "Settings and privacy") { go { vm.open(Page.Settings) } }
             }
         }
     }
@@ -120,7 +128,7 @@ fun ProfileScreen(vm: AppViewModel) {
                 }.getOrNull()
             }
             if (saved == null) {
-                vm.message = "Foto gagal disimpan"
+                vm.message = "Couldn't save photo"
             } else {
                 Store.photo?.let { File(it).delete() }
                 Store.photo = saved
@@ -131,21 +139,21 @@ fun ProfileScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TopBar(vm, "Profil")
+        TopBar(vm, "Profile")
         Avatar(128.dp)
         Text(displayName(), fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Stat(Store.playlists.size, "Playlist")
-            Stat(Store.liked.size, "Disukai")
+            Stat(Store.liked.size, "Liked")
             Stat(Store.folders.size, "Folder")
         }
-        Button({ editing = true }, shape = Chamfer, modifier = Modifier.padding(top = 16.dp)) { Text("Edit nama") }
+        Button({ editing = true }, shape = Chamfer, modifier = Modifier.padding(top = 16.dp)) { Text("Edit name") }
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-            Text("Ganti foto profil")
+            Text("Change profile photo")
         }
-        Text("Profil disimpan di HP ini saja.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+        Text("Your profile is stored on this phone only.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
     }
-    if (editing) NameDialog("Edit nama", Store.name, "Simpan", { editing = false }) { Store.name = it }
+    if (editing) NameDialog("Edit name", Store.name, "Save", { editing = false }) { Store.name = it }
 }
 
 @Composable
@@ -157,74 +165,100 @@ private fun Stat(value: Int, label: String) {
 }
 
 @Composable
-fun SettingsScreen(vm: AppViewModel) {
+fun SettingsScreen(vm: AppViewModel, showBack: Boolean = true) {
     val context = LocalContext.current
     val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    var qualityOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            TopBar(vm, "Pengaturan dan privasi")
+            TopBar(vm, "Settings", showBack)
 
-            SectionTitle("AKUN")
-            MenuRow(Icons.Filled.Person, displayName(), "Lihat dan edit profil") { vm.open(Page.Profile) }
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(Chamfer).background(Panel)
+                    .clickable { vm.open(Page.Profile) }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(68.dp)
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text(displayName(), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("Local profile", color = Dim, fontSize = 13.sp)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
 
-            SectionTitle("PEMUTARAN")
-            Toggle("Autoplay", "Putar lagu serupa saat antrean habis", Store.autoplay) { Store.autoplay = it }
-            Toggle("Lewati bagian hening", "Percepat jeda tanpa suara di dalam lagu", Store.skipSilence) { Store.skipSilence = it }
-            MenuRow(Icons.Filled.Equalizer, "Equalizer", "Buka equalizer bawaan HP") {
-                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioSession.id)
-                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                    .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                try {
-                    equalizer.launch(intent)
-                } catch (e: ActivityNotFoundException) {
-                    vm.message = "HP ini tidak punya equalizer bawaan"
+            Group("Account") {
+                MenuRow(Icons.Filled.Person, "Account", "View and edit your profile") { vm.open(Page.Profile) }
+                MenuRow(Icons.Filled.GraphicEq, "Music Quality", Store.quality.label) { qualityOpen = !qualityOpen }
+                if (qualityOpen) {
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Quality.entries.forEach { quality ->
+                            FilterChip(
+                                selected = Store.quality == quality,
+                                onClick = {
+                                    Store.quality = quality
+                                    Sources.music.clearCache()
+                                },
+                                label = { Text(quality.label) },
+                                shape = CircleShape,
+                            )
+                        }
+                    }
+                    Text("Applies from the next song that loads.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
-            MenuRow(Icons.Filled.Bedtime, "Pewaktu tidur") { vm.sheet = Sheet.Timer }
 
-            SectionTitle("KUALITAS AUDIO")
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Quality.entries.forEach { quality ->
-                    FilterChip(
-                        selected = Store.quality == quality,
-                        onClick = {
-                            Store.quality = quality
-                            Sources.music.clearCache()
-                        },
-                        label = { Text(quality.label) },
-                        shape = Chamfer,
-                    )
+            Group("Playback") {
+                Toggle("Autoplay", "Play similar songs when the queue ends", Store.autoplay) { Store.autoplay = it }
+                Toggle("Skip silence", "Skip silent parts inside songs", Store.skipSilence) { Store.skipSilence = it }
+                MenuRow(Icons.Filled.Equalizer, "Equalizer", "Open the phone's equalizer") {
+                    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                        .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioSession.id)
+                        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                        .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                    try {
+                        equalizer.launch(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        vm.message = "This phone has no built-in equalizer"
+                    }
+                }
+                MenuRow(Icons.Filled.Bedtime, "Sleep timer") { vm.sheet = Sheet.Timer }
+            }
+
+            Group("Privacy & storage") {
+                Toggle("Private session", "Don't save play and search history", Store.privateSession) { Store.privateSession = it }
+                MenuRow(Icons.Filled.Delete, "Clear play history") {
+                    Store.clearRecent()
+                    vm.message = "Play history cleared"
+                }
+                MenuRow(Icons.Filled.Delete, "Clear search history") {
+                    Store.clearSearches()
+                    vm.message = "Search history cleared"
+                }
+                MenuRow(Icons.Filled.Delete, "Clear cache", "Images, lyrics, and stream links") {
+                    val images = SingletonImageLoader.get(context)
+                    images.memoryCache?.clear()
+                    images.diskCache?.clear()
+                    LyricsRepository.clear()
+                    Sources.music.clearCache()
+                    vm.message = "Cache cleared"
                 }
             }
-            Text("Berlaku mulai lagu berikutnya yang dimuat.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
 
-            SectionTitle("PRIVASI")
-            Toggle("Sesi pribadi", "Jangan simpan riwayat putar dan pencarian", Store.privateSession) { Store.privateSession = it }
-            MenuRow(Icons.Filled.Delete, "Hapus riwayat putar") {
-                Store.clearRecent()
-                vm.message = "Riwayat putar dihapus"
+            Group("About") {
+                val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+                MenuRow(Icons.Filled.Info, "About App", "Universe Music $version • GPL-3.0 • InnerTubeX, NewPipeExtractor, LRCLIB") {}
             }
-            MenuRow(Icons.Filled.Delete, "Hapus riwayat pencarian") {
-                Store.clearSearches()
-                vm.message = "Riwayat pencarian dihapus"
-            }
-
-            SectionTitle("PENYIMPANAN")
-            MenuRow(Icons.Filled.Delete, "Hapus cache", "Gambar, lirik, dan alamat stream") {
-                val images = SingletonImageLoader.get(context)
-                images.memoryCache?.clear()
-                images.diskCache?.clear()
-                LyricsRepository.clear()
-                Sources.music.clearCache()
-                vm.message = "Cache dihapus"
-            }
-
-            SectionTitle("TENTANG")
-            val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-            MenuRow(Icons.Filled.Info, "Universe Music $version", "GPL-3.0 • InnerTubeX, NewPipeExtractor, LRCLIB") {}
         }
     }
+}
+
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    SectionTitle(title)
+    Column(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(Chamfer).background(Panel.copy(alpha = .75f)).padding(vertical = 4.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -237,6 +271,6 @@ private fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: 
             Text(title)
             Text(subtitle, color = Dim, fontSize = 12.sp)
         }
-        Switch(checked, onChange)
+        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Pink, checkedThumbColor = Color.White))
     }
 }

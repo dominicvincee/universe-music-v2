@@ -1,5 +1,19 @@
 package com.universe.music.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import com.universe.music.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.layout.ContentScale
@@ -71,10 +85,10 @@ import com.universe.music.source.Track
 import java.util.Calendar
 
 private val HOME_SHELVES = listOf(
-    "SIKLUS HARIAN" to "lagu indonesia terbaru",
-    "SEKTOR GLOBAL" to "top global hits",
-    "LO-FI HACKERS" to "lofi chill beats",
-    "SYNTHWAVE" to "synthwave",
+    "New Indonesian Songs" to "lagu indonesia terbaru",
+    "Global Hits" to "top global hits",
+    "Lo-Fi Beats" to "lofi chill beats",
+    "Synthwave" to "synthwave",
 )
 
 private val GENRES = listOf(
@@ -97,41 +111,119 @@ fun HomeScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { HOME_SHELVES.forEach { vm.loadShelf(it.second) } }
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 4..10 -> "SELAMAT PAGI"
-            in 11..14 -> "SELAMAT SIANG"
-            in 15..17 -> "SELAMAT SORE"
-            else -> "SELAMAT MALAM"
+            in 4..10 -> "Good Morning"
+            in 11..17 -> "Good Afternoon"
+            else -> "Good Evening"
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { Header(greeting) { vm.accountOpen = true } }
         item {
-            val featured = vm.shelves[HOME_SHELVES[0].second]?.tracks?.firstOrNull()
-            Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(140.dp).clip(Chamfer)
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF35136B), Color(0xFF0E4A66))))
-                    .border(NeonBorder, Chamfer)
-                    .clickable(enabled = featured != null) { featured?.let { vm.startRadio(it) } }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("NEO-SOUND\nMALAM INI", fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black)
-                    Text(featured?.title ?: "Memuat…", color = Teal, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("▶ PUTAR RADIO", color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Box(
+                    Modifier.align(Alignment.CenterStart).padding(start = 4.dp)
+                        .clickable(onClickLabel = "Open account menu") { vm.accountOpen = true },
+                ) { Avatar(46.dp) }
+                Logo(Modifier.align(Alignment.Center))
+                IconButton({ vm.selectTab(Tab.SEARCH) }, Modifier.align(Alignment.CenterEnd)) {
+                    Icon(Icons.Filled.Search, "Search", Modifier.size(28.dp))
                 }
-                if (featured != null) Artwork(featured.thumbnailUrl, 104.dp)
             }
         }
-        if (Store.recent.isNotEmpty()) shelf(vm, "BARU DIPUTAR", Store.recent.take(15))
+        item { Banner(vm, greeting) }
+        if (Store.recent.isNotEmpty()) {
+            item {
+                SectionTitle("Recently Played", "See All") { vm.open(Page.History) }
+                CardRow(vm, Store.recent.take(15))
+            }
+        }
+        item {
+            SectionTitle("Your Playlist", "See All") { vm.selectTab(Tab.LIBRARY) }
+            CollectionCard("My Favorites", "${Store.liked.size} songs", null, { vm.open(Page.Liked) }) {
+                PlayCircle(36.dp) { vm.play(Store.liked.toList()) }
+            }
+            Store.playlists.take(2).forEach { playlist ->
+                CollectionCard(playlist.name, "${playlist.tracks.size} songs", playlist.tracks.firstOrNull()?.thumbnailUrl, { vm.open(Page.PlaylistPage(playlist.id)) }) {
+                    PlayCircle(36.dp) { vm.play(playlist.tracks) }
+                }
+            }
+        }
         HOME_SHELVES.forEach { (title, query) ->
             val state = vm.shelves[query]
             item {
-                SectionTitle(title, "LIHAT SEMUA") { vm.open(Page.Results(title, query)) }
+                SectionTitle(title, "See All") { vm.open(Page.Results(title, query)) }
                 StateNotice(state) { vm.loadShelf(query, retry = true) }
                 CardRow(vm, state?.tracks.orEmpty())
             }
         }
+    }
+}
+
+@Composable
+private fun Banner(vm: AppViewModel, greeting: String) {
+    val featured = vm.shelves[HOME_SHELVES[0].second]?.tracks?.firstOrNull()
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(204.dp).clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0xFF241078), Color(0xFF2A1182), Color(0xFF15277A))))
+            .border(1.dp, Violet.copy(alpha = .6f), shape),
+    ) {
+        Image(
+            painterResource(R.drawable.art_banner),
+            null,
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+            contentScale = ContentScale.FillHeight,
+        )
+        Column(Modifier.fillMaxHeight().fillMaxWidth(.6f).padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text(
+                    "$greeting,\n${Store.name.ifBlank { "Listener" }}! ✨",
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text("Let's listen to something amazing today!", fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+            PlayCircle(50.dp, enabled = featured != null) { featured?.let { vm.startRadio(it) } }
+        }
+    }
+}
+
+@Composable
+fun PlayCircle(size: Dp, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFFB44BFF), Color(0xFF3B137F))))
+            .border(2.dp, Color(0xFFD9A8FF), CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.PlayArrow, "Play", Modifier.size(size * .6f))
+    }
+}
+
+/** Kartu playlist: sampul, nama, jumlah lagu, dan aksi di kanan. */
+@Composable
+fun CollectionCard(title: String, subtitle: String, art: String?, onClick: () -> Unit, trailing: @Composable () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(Chamfer)
+            .background(Panel.copy(alpha = .85f)).clickable(onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (art != null) {
+            Artwork(art, 52.dp)
+        } else {
+            Box(
+                Modifier.size(52.dp).clip(Chamfer).background(Brush.linearGradient(listOf(Pink, Violet))),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Favorite, null) }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Dim, fontSize = 13.sp)
+        }
+        trailing()
     }
 }
 
@@ -175,37 +267,55 @@ fun SearchScreen(vm: AppViewModel) {
         vm.submitSearch(q)
     }
     val idle = vm.search == Loadable()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
         item {
-            Header("PENCARIAN") { vm.accountOpen = true }
-            OutlinedTextField(
+            TextField(
                 value = vm.query,
                 onValueChange = { if (it.isEmpty()) vm.clearSearch() else vm.query = it },
-                placeholder = { Text("Lagu atau artis") },
+                placeholder = { Text("Search songs or artists", color = Dim) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
-                    if (vm.query.isNotEmpty()) IconButton(vm::clearSearch) { Icon(Icons.Filled.Close, "Hapus") }
+                    if (vm.query.isNotEmpty()) IconButton(vm::clearSearch) { Icon(Icons.Filled.Close, "Clear") }
                 },
                 singleLine = true,
                 shape = Chamfer,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Panel,
+                    unfocusedContainerColor = Panel,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { run(vm.query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
         if (idle) {
             if (Store.searches.isNotEmpty()) {
-                item { SectionTitle("RIWAYAT PENCARIAN", "HAPUS") { Store.clearSearches() } }
+                item { SectionTitle("Recent Searches", "Clear") { Store.clearSearches() } }
                 items(Store.searches.toList()) { q -> MenuRow(Icons.Filled.History, q) { run(q) } }
             }
             item {
-                SectionTitle("PETA SEKTOR", "LIHAT SEMUA") { vm.open(Page.Genres) }
+                SectionTitle("Explore", "See All") { vm.open(Page.Genres) }
                 Honeycomb(vm, GENRES.take(7))
             }
         } else {
             item { StateNotice(vm.search) { run(vm.query) } }
             trackList(vm, vm.search.tracks)
         }
+        item { Mascot() }
+    }
+}
+
+@Composable
+private fun Mascot() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.art_mascot), null, Modifier.weight(1f), contentScale = ContentScale.FillWidth)
+        Text(
+            "Find your\nfavorite music! 💜",
+            fontSize = 14.sp,
+            modifier = Modifier.padding(start = 4.dp).clip(Chamfer).background(Panel).border(1.dp, Violet, Chamfer).padding(14.dp),
+        )
     }
 }
 
@@ -260,34 +370,41 @@ fun LibraryScreen(vm: AppViewModel) {
     var section by rememberSaveable { mutableStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Header("BRANKAS DIGITAL") { vm.accountOpen = true }
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Playlist", "Artis", "Riwayat").forEachIndexed { i, name ->
-                    FilterChip(selected = section == i, onClick = { section = i }, label = { Text(name) }, shape = Chamfer)
+            ScreenTitle("Library") {
+                IconButton({ vm.sheet = Sheet.Create }) { Icon(Icons.Filled.Add, "Create", Modifier.size(28.dp)) }
+                IconButton({ vm.selectTab(Tab.SEARCH) }) { Icon(Icons.Filled.Search, "Search", Modifier.size(28.dp)) }
+            }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("Songs", "Playlists", "Artists", "Folders").forEachIndexed { i, name ->
+                    FilterChip(selected = section == i, onClick = { section = i }, label = { Text(name) }, shape = CircleShape)
                 }
             }
         }
         when (section) {
             0 -> {
-                item {
-                    MenuRow(Icons.Filled.Favorite, "Lagu yang Disukai", "${Store.liked.size} lagu", Pink) { vm.open(Page.Liked) }
-                }
-                items(Store.folders.toList(), key = { it.id }) { folder ->
-                    val count = Store.playlists.count { it.folderId == folder.id }
-                    MenuRow(Icons.Filled.Folder, folder.name, "Folder • $count playlist") { vm.open(Page.FolderPage(folder.id)) }
-                }
-                playlistRows(vm, null)
-                if (Store.playlists.isEmpty()) item { Hint("Tekan tombol Buat untuk membuat playlist atau folder.") }
+                if (Store.recent.isEmpty()) item { Hint("Songs you play will show up here.") }
+                trackList(vm, Store.recent.toList())
             }
             1 -> {
+                item { MenuRow(Icons.Filled.Favorite, "Liked Songs", "${Store.liked.size} songs", Pink) { vm.open(Page.Liked) } }
+                playlistRows(vm, null)
+                if (Store.playlists.isEmpty()) item { Hint("Tap + to create a playlist or folder.") }
+            }
+            2 -> {
                 val artists = (Store.liked + Store.playlists.flatMap { it.tracks } + Store.recent)
                     .map { it.artist }.filter { it.isNotBlank() }.distinct().sorted()
-                if (artists.isEmpty()) item { Hint("Artis muncul setelah kamu memutar atau menyimpan lagu.") }
+                if (artists.isEmpty()) item { Hint("Artists appear after you play or save songs.") }
                 items(artists) { artist -> MenuRow(Icons.Filled.Person, artist) { vm.open(Page.Results(artist, artist)) } }
             }
             else -> {
-                if (Store.recent.isEmpty()) item { Hint("Belum ada riwayat.") }
-                trackList(vm, Store.recent.toList())
+                if (Store.folders.isEmpty()) item { Hint("Tap + to create a folder.") }
+                items(Store.folders.toList(), key = { it.id }) { folder ->
+                    val count = Store.playlists.count { it.folderId == folder.id }
+                    MenuRow(Icons.Filled.Folder, folder.name, "Folder • $count playlists") { vm.open(Page.FolderPage(folder.id)) }
+                }
             }
         }
     }
@@ -295,7 +412,7 @@ fun LibraryScreen(vm: AppViewModel) {
 
 private fun androidx.compose.foundation.lazy.LazyListScope.playlistRows(vm: AppViewModel, folderId: String?) {
     items(Store.playlists.filter { it.folderId == folderId }, key = { it.id }) { playlist ->
-        MenuRow(Icons.Filled.LibraryMusic, playlist.name, "Playlist • ${playlist.tracks.size} lagu", art = playlist.tracks.firstOrNull()?.thumbnailUrl) {
+        MenuRow(Icons.Filled.LibraryMusic, playlist.name, "Playlist • ${playlist.tracks.size} songs", art = playlist.tracks.firstOrNull()?.thumbnailUrl) {
             vm.open(Page.PlaylistPage(playlist.id))
         }
     }
@@ -332,10 +449,10 @@ fun MenuRow(
 private fun Hint(text: String) = Text(text, color = Dim, modifier = Modifier.padding(24.dp))
 
 @Composable
-fun TopBar(vm: AppViewModel, title: String, actions: @Composable () -> Unit = {}) {
+fun TopBar(vm: AppViewModel, title: String, showBack: Boolean = true, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(vm::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-        Text(title, color = Teal, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (showBack) IconButton(vm::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } else Spacer(Modifier.width(16.dp))
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -345,11 +462,11 @@ private fun PlayButtons(vm: AppViewModel, tracks: List<Track>) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button({ vm.play(tracks) }, enabled = tracks.isNotEmpty(), shape = Chamfer) {
             Icon(Icons.Filled.PlayArrow, null)
-            Text("Putar")
+            Text("Play")
         }
         OutlinedButton({ vm.shufflePlay(tracks) }, enabled = tracks.isNotEmpty(), shape = Chamfer) {
             Icon(Icons.Filled.Shuffle, null)
-            Text(" Acak")
+            Text(" Shuffle")
         }
     }
 }
@@ -357,14 +474,14 @@ private fun PlayButtons(vm: AppViewModel, tracks: List<Track>) {
 @Composable
 fun PageScreen(vm: AppViewModel, page: Page) {
     when (page) {
-        Page.Liked -> TrackPage(vm, "Lagu yang Disukai", Store.liked.toList(), "Tekan ikon hati pada lagu untuk menyimpannya.")
+        Page.Liked -> TrackPage(vm, "Liked Songs", Store.liked.toList(), "Tap the heart on a song to save it.")
         Page.Genres -> LazyColumn(Modifier.fillMaxSize()) {
-            item { TopBar(vm, "Semua genre") }
+            item { TopBar(vm, "All Genres") }
             items(GENRES) { (name, query) ->
                 MenuRow(Icons.Filled.LibraryMusic, name) { vm.open(Page.Results(name.uppercase(), query)) }
             }
         }
-        Page.History -> TrackPage(vm, "Baru diputar", Store.recent.toList(), "Belum ada riwayat.")
+        Page.History -> TrackPage(vm, "Recently Played", Store.recent.toList(), "No history yet.")
         Page.Settings -> SettingsScreen(vm)
         Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {
@@ -388,13 +505,13 @@ fun PageScreen(vm: AppViewModel, page: Page) {
                         IconButton({
                             vm.back()
                             Store.deleteFolder(folder.id)
-                        }) { Icon(Icons.Filled.Delete, "Hapus folder") }
+                        }) { Icon(Icons.Filled.Delete, "Delete folder") }
                     }
                     OutlinedButton(
                         { vm.sheet = Sheet.NewPlaylist(folderId = folder.id) },
                         shape = Chamfer,
                         modifier = Modifier.padding(horizontal = 16.dp),
-                    ) { Text("+ Playlist baru di folder ini") }
+                    ) { Text("+ New playlist in this folder") }
                 }
                 playlistRows(vm, folder.id)
             }
@@ -424,12 +541,12 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             TopBar(vm, playlist.name) {
-                IconButton({ renaming = true }) { Icon(Icons.Filled.Edit, "Ganti nama") }
-                IconButton({ moving = true }) { Icon(Icons.Filled.Folder, "Pindah folder") }
-                IconButton({ deleting = true }) { Icon(Icons.Filled.Delete, "Hapus playlist") }
+                IconButton({ renaming = true }) { Icon(Icons.Filled.Edit, "Rename") }
+                IconButton({ moving = true }) { Icon(Icons.Filled.Folder, "Move to folder") }
+                IconButton({ deleting = true }) { Icon(Icons.Filled.Delete, "Delete playlist") }
             }
             PlayButtons(vm, playlist.tracks)
-            if (playlist.tracks.isEmpty()) Hint("Playlist masih kosong. Buka opsi lagu (⋮) lalu pilih Tambahkan ke playlist.")
+            if (playlist.tracks.isEmpty()) Hint("This playlist is empty. Open a song's menu (⋮) and choose Add to playlist.")
         }
         itemsIndexed(playlist.tracks, key = { _, t -> t.id }) { i, track ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -442,19 +559,19 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
                         onQueue = { vm.enqueue(track) },
                     )
                 }
-                IconButton({ Store.removeFromPlaylist(id, track.id) }) { Icon(Icons.Filled.Close, "Keluarkan", tint = Dim) }
+                IconButton({ Store.removeFromPlaylist(id, track.id) }) { Icon(Icons.Filled.Close, "Remove", tint = Dim) }
             }
         }
     }
 
-    if (renaming) NameDialog("Ganti nama playlist", playlist.name, "Simpan", { renaming = false }) { Store.renamePlaylist(id, it) }
+    if (renaming) NameDialog("Rename playlist", playlist.name, "Save", { renaming = false }) { Store.renamePlaylist(id, it) }
     if (moving) {
         AlertDialog(
             onDismissRequest = { moving = false },
-            title = { Text("Pindahkan ke") },
+            title = { Text("Move to") },
             text = {
                 LazyColumn {
-                    items(listOf<Pair<String?, String>>(null to "Tanpa folder") + Store.folders.map { it.id to it.name }) { (folderId, name) ->
+                    items(listOf<Pair<String?, String>>(null to "No folder") + Store.folders.map { it.id to it.name }) { (folderId, name) ->
                         MenuRow(Icons.Filled.Folder, name) {
                             Store.movePlaylist(id, folderId)
                             moving = false
@@ -462,21 +579,21 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
                     }
                 }
             },
-            confirmButton = { TextButton({ moving = false }) { Text("Tutup") } },
+            confirmButton = { TextButton({ moving = false }) { Text("Close") } },
         )
     }
     if (deleting) {
         AlertDialog(
             onDismissRequest = { deleting = false },
-            title = { Text("Hapus playlist?") },
+            title = { Text("Delete playlist?") },
             text = { Text(playlist.name) },
             confirmButton = {
                 TextButton({
                     vm.back()
                     Store.deletePlaylist(id)
-                }) { Text("Hapus", color = Pink) }
+                }) { Text("Delete", color = Pink) }
             },
-            dismissButton = { TextButton({ deleting = false }) { Text("Batal") } },
+            dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } },
         )
     }
 }
@@ -487,7 +604,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Nama") }) },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }) },
         confirmButton = {
             TextButton(
                 {
@@ -497,6 +614,6 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
                 enabled = name.isNotBlank(),
             ) { Text(confirm) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Batal") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }

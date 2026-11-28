@@ -26,7 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-enum class Tab { HOME, SEARCH, LIBRARY }
+enum class Tab { HOME, LIBRARY, SEARCH, PROFILE }
 
 sealed interface Page {
     data class PlaylistPage(val id: String) : Page
@@ -83,7 +83,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var speed by mutableStateOf(1f)
         private set
 
-    var player: MediaController? = null
+    var player by mutableStateOf<MediaController?>(null)
         private set
 
     private val future = MediaController.Builder(
@@ -99,7 +99,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onEvents(player: Player, events: Player.Events) = sync(player)
 
                 override fun onPlayerError(error: PlaybackException) {
-                    message = "Gagal memutar lagu"
+                    message = "Couldn't play this song"
                 }
             })
             player = controller
@@ -152,7 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = player ?: return
         if (p.mediaItemCount == 0) return play(listOf(track))
         insert(p, p.currentMediaItemIndex + 1, track)
-        message = "Diputar setelah ini"
+        message = "Playing next"
     }
 
     fun enqueue(track: Track) {
@@ -160,7 +160,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (p.mediaItemCount == 0) return play(listOf(track))
         val queued = List(p.mediaItemCount) { p.getMediaItemAt(it).isQueued }
         insert(p, queueInsertIndex(p.currentMediaItemIndex, queued), track)
-        message = "Ditambahkan ke antrean"
+        message = "Added to queue"
     }
 
     private fun insert(p: Player, at: Int, track: Track) {
@@ -181,7 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (from >= p.mediaItemCount - 1) return
         val rest = (from until p.mediaItemCount).map { p.getMediaItemAt(it) }.shuffled()
         p.replaceMediaItems(from, p.mediaItemCount, rest)
-        message = "Antrean diacak"
+        message = "Queue shuffled"
     }
 
     fun cycleRepeat() {
@@ -194,21 +194,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startRadio(track: Track) {
-        message = "Menyiapkan radio…"
+        message = "Starting radio…"
         viewModelScope.launch {
             try {
                 play(listOf(track) + Sources.music.radio(track).take(25))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = "Radio gagal dimuat"
+                message = "Couldn't start radio"
             }
         }
     }
 
+    /** Tombol tengah: buka pemutar; kalau belum ada lagu, mulai dari riwayat atau beranda. */
+    fun openPlayer() {
+        if (current == null) {
+            val tracks = Store.recent.toList().ifEmpty { shelves.values.firstOrNull { it.tracks.isNotEmpty() }?.tracks.orEmpty() }
+            if (tracks.isEmpty() || player == null) {
+                message = "Pick a song to start playing"
+                return
+            }
+            play(tracks)
+        }
+        playerOpen = true
+    }
+
     fun toggleLike(track: Track) {
         Store.toggleLike(track)
-        message = if (Store.isLiked(track.id)) "Disimpan ke Lagu yang Disukai" else "Dihapus dari Lagu yang Disukai"
+        message = if (Store.isLiked(track.id)) "Saved to Liked Songs" else "Removed from Liked Songs"
     }
 
     fun submitSearch(text: String = query) {
@@ -236,11 +249,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun fetch(q: String): Loadable = try {
         val tracks = Sources.music.search(q)
-        Loadable(tracks, error = if (tracks.isEmpty()) "Tidak ada hasil" else null)
+        Loadable(tracks, error = if (tracks.isEmpty()) "No results" else null)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Loadable(error = "Gagal memuat. Cek koneksi lalu coba lagi.")
+        Loadable(error = "Couldn't load. Check your connection and try again.")
     }
 
     fun open(page: Page) {

@@ -1,6 +1,6 @@
 package com.universe.music.source
 
-enum class Quality(val label: String) { LOW("Hemat data"), AUTO("Otomatis"), HIGH("Tinggi") }
+enum class Quality(val label: String) { LOW("Data saver"), AUTO("Auto"), HIGH("High") }
 
 object AudioPrefs {
     @Volatile

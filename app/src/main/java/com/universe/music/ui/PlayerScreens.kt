@@ -1,5 +1,23 @@
 package com.universe.music.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -93,7 +111,7 @@ fun MiniPlayer(vm: AppViewModel) {
     val progress = progress(vm)
     var drag by remember { mutableStateOf(0f) }
     Column(
-        Modifier.padding(horizontal = 8.dp, vertical = 4.dp).clip(Chamfer).background(Panel).border(NeonBorder, Chamfer)
+        Modifier.padding(horizontal = 8.dp, vertical = 4.dp).clip(Chamfer).background(Panel)
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
@@ -106,8 +124,8 @@ fun MiniPlayer(vm: AppViewModel) {
             .clickable { vm.playerOpen = true },
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(track.thumbnailUrl, 44.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Artwork(track.thumbnailUrl, 42.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                 Text(track.artist, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
             }
@@ -116,7 +134,7 @@ fun MiniPlayer(vm: AppViewModel) {
                 if (vm.buffering) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(if (vm.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Putar atau jeda", tint = Teal)
+                    Icon(if (vm.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause", Modifier.size(32.dp))
                 }
             }
         }
@@ -131,7 +149,7 @@ fun MiniPlayer(vm: AppViewModel) {
 private fun LikeButton(vm: AppViewModel, track: Track) {
     val liked = Store.isLiked(track.id)
     IconButton({ vm.toggleLike(track) }) {
-        Icon(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Suka", tint = if (liked) Pink else Color.White)
+        Icon(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Like", tint = Pink)
     }
 }
 
@@ -166,9 +184,9 @@ private fun LyricsView(vm: AppViewModel, state: LyricsState, position: Long, mod
     when {
         state.loading -> Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         state.failed -> Box(modifier, contentAlignment = Alignment.Center) {
-            TextButton(onRetry) { Text("Lirik gagal dimuat. Coba lagi") }
+            TextButton(onRetry) { Text("Couldn't load lyrics. Try again") }
         }
-        state.lines.isEmpty() -> Box(modifier, contentAlignment = Alignment.Center) { Text("Lirik belum tersedia untuk lagu ini", color = Dim) }
+        state.lines.isEmpty() -> Box(modifier, contentAlignment = Alignment.Center) { Text("No lyrics for this song yet", color = Dim) }
         else -> LazyColumn(modifier, state = list, contentPadding = PaddingValues(16.dp)) {
             itemsIndexed(state.lines) { i, line ->
                 Text(
@@ -190,42 +208,81 @@ private fun LyricsView(vm: AppViewModel, state: LyricsState, position: Long, mod
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Controls(vm: AppViewModel, progress: Progress) {
     var scrub by remember(vm.current?.id) { mutableStateOf<Float?>(null) }
     val fraction = if (progress.duration > 0) progress.position.toFloat() / progress.duration else 0f
+    val shown = scrub ?: fraction.coerceIn(0f, 1f)
     Slider(
-        value = scrub ?: fraction.coerceIn(0f, 1f),
+        value = shown,
         onValueChange = { scrub = it },
         onValueChangeFinished = {
             scrub?.let { vm.player?.seekTo((it * progress.duration).toLong()) }
             scrub = null
         },
         enabled = progress.duration > 0,
+        thumb = {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFFB44BFF)).border(2.dp, Color(0xFFF0DCFF), CircleShape))
+        },
+        track = {
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0xFF3A2C80))) {
+                Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFE3B8FF), Color(0xFFA24BFF)))))
+            }
+        },
     )
     Row(Modifier.fillMaxWidth()) {
-        Text(time(scrub?.let { (it * progress.duration).toLong() } ?: progress.position), color = Dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text(time(progress.duration), color = Dim, fontSize = 12.sp)
+        Text(time(scrub?.let { (it * progress.duration).toLong() } ?: progress.position), fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(time(progress.duration), fontSize = 12.sp)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(vm::shuffleUpcoming) { Icon(Icons.Filled.Shuffle, "Acak antrean") }
-        IconButton({ vm.player?.seekToPrevious() }) { Icon(Icons.Filled.SkipPrevious, "Sebelumnya", Modifier.size(36.dp)) }
+    val accent = Color(0xFFC79BFF)
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(vm::shuffleUpcoming) { Icon(Icons.Filled.Shuffle, "Shuffle queue", tint = accent) }
+        IconButton({ vm.player?.seekToPrevious() }) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(40.dp)) }
         Box(
-            Modifier.size(72.dp).clip(Hexagon).background(Teal).clickable(onClick = vm::toggle),
+            Modifier.size(74.dp).clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF4B1D9E), Night)))
+                .border(3.dp, Brush.linearGradient(listOf(Color(0xFFE7C2FF), Violet, Color(0xFF6A7BFF))), CircleShape)
+                .clickable(onClick = vm::toggle),
             contentAlignment = Alignment.Center,
         ) {
             if (vm.buffering) {
-                CircularProgressIndicator(color = Night)
+                CircularProgressIndicator()
             } else {
-                Icon(if (vm.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Putar atau jeda", Modifier.size(40.dp), tint = Night)
+                Icon(if (vm.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause", Modifier.size(40.dp))
             }
         }
-        IconButton({ vm.player?.seekToNext() }) { Icon(Icons.Filled.SkipNext, "Berikutnya", Modifier.size(36.dp)) }
+        IconButton({ vm.player?.seekToNext() }) { Icon(Icons.Filled.SkipNext, "Next", Modifier.size(40.dp)) }
         IconButton(vm::cycleRepeat) {
             Icon(
                 if (vm.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                "Ulangi",
-                tint = if (vm.repeatMode == androidx.media3.common.Player.REPEAT_MODE_OFF) Color.White else Teal,
+                "Repeat",
+                tint = if (vm.repeatMode == androidx.media3.common.Player.REPEAT_MODE_OFF) accent else Teal,
+            )
+        }
+    }
+}
+
+/** Hiasan batang suara; bergerak saat lagu diputar, bukan analisis audio asli. */
+@Composable
+private fun Bars(playing: Boolean) {
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(playing) {
+        while (playing) {
+            phase.animateTo(phase.value + 6.2832f, tween(2400, easing = LinearEasing))
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().height(40.dp)) {
+        val count = 36
+        val step = size.width / count
+        repeat(count) { i ->
+            val envelope = sin(PI.toFloat() * (i + .5f) / count)
+            val wave = .55f + .45f * sin(phase.value * (1 + i % 3) + i * 1.7f)
+            val height = (size.height * envelope * wave).coerceAtLeast(3f)
+            drawRect(
+                Brush.verticalGradient(listOf(Color(0xFFA45BFF), Color(0x333A1D9E))),
+                topLeft = Offset(i * step, size.height - height),
+                size = Size(step * .7f, height),
             )
         }
     }
@@ -237,56 +294,88 @@ fun PlayerScreen(vm: AppViewModel) {
     val progress = progress(vm)
     var attempt by remember { mutableStateOf(0) }
     val lyrics = lyrics(track, progress.duration, attempt)
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val sleep by SleepTimer.state.collectAsState()
     val context = LocalContext.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            delay(150)
+            scroll.animateScrollTo(scroll.maxValue)
+        }
+    }
 
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Backdrop).safeDrawingPadding()) {
-            val art = minOf(maxWidth - 48.dp, maxHeight * 0.48f)
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ vm.playerOpen = false }) { Icon(Icons.Filled.KeyboardArrowDown, "Tutup") }
-                    Text("SEDANG DIPUTAR", color = Teal, letterSpacing = 2.sp, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                    IconButton({ vm.sheet = Sheet.TrackMenu(track) }) { Icon(Icons.Filled.MoreVert, "Opsi") }
-                }
-                Artwork(track.thumbnailUrl, art, Modifier.padding(vertical = 0.dp).border(NeonBorder, Chamfer))
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            track.artist,
-                            color = Dim,
-                            maxLines = 1,
-                            modifier = Modifier.clickable {
-                                vm.playerOpen = false
-                                vm.open(Page.Results(track.artist, track.artist))
-                            },
-                        )
+            val art = minOf(maxWidth - 64.dp, maxHeight * 0.42f)
+            val side = (maxWidth - art) / 2
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                Box(Modifier.fillMaxWidth().padding(4.dp)) {
+                    IconButton({ vm.playerOpen = false }, Modifier.align(Alignment.CenterStart)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back", Modifier.size(32.dp))
                     }
-                    LikeButton(vm, track)
-                }
-                Controls(vm, progress)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton({ vm.sheet = Sheet.Timer }) {
-                        Icon(Icons.Filled.Bedtime, "Pewaktu tidur", tint = if (sleep == Sleep.Off) Dim else Teal)
+                    Text("Now Playing", fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+                    IconButton({ vm.sheet = Sheet.TrackMenu(track) }, Modifier.align(Alignment.CenterEnd)) {
+                        Icon(Icons.Filled.MoreVert, "Options")
                     }
-                    IconButton({ vm.sheet = Sheet.Speed }) {
-                        Icon(Icons.Filled.Speed, "Kecepatan", tint = if (vm.speed == 1f) Dim else Teal)
-                    }
-                    IconButton({ share(context, track) }) { Icon(Icons.Filled.Share, "Bagikan", tint = Dim) }
-                    IconButton({ vm.sheet = Sheet.Queue }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Antrean", tint = Dim) }
                 }
-                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp).clip(Chamfer).background(Panel).border(NeonBorder, Chamfer)) {
-                    Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("LIRIK", color = Teal, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        TextButton({ vm.lyricsOpen = true }, enabled = lyrics.lines.isNotEmpty()) { Text("LAYAR PENUH") }
+                // Sampul lagu berikutnya mengintip di sisi kanan.
+                Box(Modifier.fillMaxWidth().height(art + 16.dp).clipToBounds()) {
+                    Artwork(
+                        track.thumbnailUrl,
+                        art,
+                        Modifier.offset(x = side, y = 8.dp).border(1.dp, Violet.copy(alpha = .7f), Chamfer),
+                    )
+                    vm.queue.getOrNull(vm.index + 1)?.let { next ->
+                        Artwork(next.thumbnailUrl, art, Modifier.offset(x = side + art + 14.dp, y = 8.dp))
                     }
-                    LyricsView(vm, lyrics, progress.position, Modifier.fillMaxWidth().height(320.dp)) { attempt++ }
                 }
-                Text("Lirik dari LRCLIB", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(bottom = 16.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                track.artist,
+                                color = Dim,
+                                maxLines = 1,
+                                modifier = Modifier.clickable {
+                                    vm.playerOpen = false
+                                    vm.open(Page.Results(track.artist, track.artist))
+                                },
+                            )
+                        }
+                        LikeButton(vm, track)
+                    }
+                    Controls(vm, progress)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        IconButton({ vm.sheet = Sheet.Timer }) {
+                            Icon(Icons.Filled.Bedtime, "Sleep timer", tint = if (sleep == Sleep.Off) Dim else Teal)
+                        }
+                        IconButton({ vm.sheet = Sheet.Speed }) {
+                            Icon(Icons.Filled.Speed, "Speed", tint = if (vm.speed == 1f) Dim else Teal)
+                        }
+                        IconButton({ share(context, track) }) { Icon(Icons.Filled.Share, "Share", tint = Dim) }
+                        IconButton({ vm.sheet = Sheet.Queue }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue", tint = Dim) }
+                    }
+                    Bars(vm.playing && !vm.buffering)
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp).clip(Chamfer)
+                            .background(Panel.copy(alpha = .8f)).border(1.dp, Violet.copy(alpha = .8f), Chamfer),
+                    ) {
+                        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.MusicNote, null)
+                            Text("Lyrics", modifier = Modifier.weight(1f).padding(start = 14.dp))
+                            Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, if (expanded) "Hide lyrics" else "Show lyrics")
+                        }
+                        if (expanded) {
+                            LyricsView(vm, lyrics, progress.position, Modifier.fillMaxWidth().height(320.dp)) { attempt++ }
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Lyrics by LRCLIB", color = Dim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                TextButton({ vm.lyricsOpen = true }, enabled = lyrics.lines.isNotEmpty()) { Text("Full screen") }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -295,7 +384,7 @@ fun PlayerScreen(vm: AppViewModel) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(Backdrop).safeDrawingPadding().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ vm.lyricsOpen = false }) { Icon(Icons.Filled.KeyboardArrowDown, "Tutup lirik") }
+                    IconButton({ vm.lyricsOpen = false }) { Icon(Icons.Filled.KeyboardArrowDown, "Close lyrics") }
                     Column {
                         Text(track.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(track.artist, color = Dim, fontSize = 12.sp, maxLines = 1)
