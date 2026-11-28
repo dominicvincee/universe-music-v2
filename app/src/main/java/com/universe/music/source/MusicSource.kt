@@ -1,5 +1,12 @@
 package com.universe.music.source
 
+enum class Quality(val label: String) { LOW("Hemat data"), AUTO("Otomatis"), HIGH("Tinggi") }
+
+object AudioPrefs {
+    @Volatile
+    var quality = Quality.HIGH
+}
+
 data class Track(
     val id: String,
     val title: String,

@@ -58,7 +58,11 @@ class InnerTubeSource : MusicSource {
                 allowSabr = false,
                 allowBoundedRange = false,
             ),
-            audioQuality = AudioQuality.HIGH,
+            audioQuality = when (AudioPrefs.quality) {
+                Quality.LOW -> AudioQuality.LOW
+                Quality.AUTO -> AudioQuality.AUTO
+                Quality.HIGH -> AudioQuality.HIGH
+            },
         ) ?: error("InnerTubeX tidak menemukan stream")
         return AudioStreamUrl(stream.audioUrl, stream.headers)
     }

@@ -3,6 +3,7 @@ package com.universe.music.player
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -67,7 +68,14 @@ class PlayerService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
+        AudioSession.id = player.audioSessionId
+        scope.launch { snapshotFlow { Store.skipSilence }.collect { player.skipSilenceEnabled = it } }
+
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                AudioSession.id = audioSessionId
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
                 if (source.reportPlaybackFailure(id)) player.prepare()

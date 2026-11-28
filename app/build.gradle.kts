@@ -11,8 +11,8 @@ android {
         applicationId = "com.universe.music"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildFeatures { compose = true }
@@ -30,6 +30,7 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    testImplementation("junit:junit:4.13.2")
 
     // Dua sumber musik
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")

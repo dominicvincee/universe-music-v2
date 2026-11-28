@@ -17,6 +17,8 @@ import androidx.media3.session.SessionToken
 import com.universe.music.Sources
 import com.universe.music.data.Store
 import com.universe.music.player.PlayerService
+import com.universe.music.player.isQueued
+import com.universe.music.player.queueInsertIndex
 import com.universe.music.player.toMediaItem
 import com.universe.music.player.toTrack
 import com.universe.music.source.Track
@@ -29,6 +31,10 @@ enum class Tab { HOME, SEARCH, LIBRARY }
 sealed interface Page {
     data class PlaylistPage(val id: String) : Page
     data object Liked : Page
+    data object Genres : Page
+    data object Settings : Page
+    data object Profile : Page
+    data object History : Page
     data class FolderPage(val id: String) : Page
     data class Results(val title: String, val query: String) : Page
 }
@@ -52,6 +58,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var sheet by mutableStateOf<Sheet?>(null)
     var playerOpen by mutableStateOf(false)
     var lyricsOpen by mutableStateOf(false)
+    var accountOpen by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
 
     var query by mutableStateOf("")
@@ -116,7 +123,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun play(tracks: List<Track>, start: Int = 0) {
         val p = player ?: return
         if (tracks.isEmpty()) return
-        p.setMediaItems(tracks.map { it.toMediaItem() }, start, 0L)
+        // Antrean pengguna yang belum diputar tetap dibawa saat ganti daftar lagu.
+        val pending = (p.currentMediaItemIndex + 1 until p.mediaItemCount)
+            .map { p.getMediaItemAt(it) }
+            .filter { it.isQueued }
+        val items = tracks.map { it.toMediaItem() }.toMutableList()
+        items.addAll((start + 1).coerceAtMost(items.size), pending)
+        p.setMediaItems(items, start, 0L)
         p.prepare()
         p.play()
     }
@@ -138,24 +151,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun playNext(track: Track) {
         val p = player ?: return
         if (p.mediaItemCount == 0) return play(listOf(track))
-        p.addMediaItem(p.currentMediaItemIndex + 1, track.toMediaItem())
+        insert(p, p.currentMediaItemIndex + 1, track)
         message = "Diputar setelah ini"
     }
 
     fun enqueue(track: Track) {
         val p = player ?: return
         if (p.mediaItemCount == 0) return play(listOf(track))
-        p.addMediaItem(track.toMediaItem())
+        val queued = List(p.mediaItemCount) { p.getMediaItemAt(it).isQueued }
+        insert(p, queueInsertIndex(p.currentMediaItemIndex, queued), track)
         message = "Ditambahkan ke antrean"
     }
 
-    /** Mengacak lagu setelah yang sedang diputar, jadi urutannya terlihat di antrean. */
+    private fun insert(p: Player, at: Int, track: Track) {
+        val ended = p.playbackState == Player.STATE_ENDED
+        p.addMediaItem(at, track.toMediaItem(queued = true))
+        // Kalau pemutaran sudah selesai, langsung lanjut ke lagu yang baru ditambahkan.
+        if (ended) {
+            p.seekToDefaultPosition(at)
+            p.play()
+        }
+    }
+
+    /** Mengacak sisa daftar; lagu antrean pengguna tetap di urutan terdepan. */
     fun shuffleUpcoming() {
         val p = player ?: return
-        val from = p.currentMediaItemIndex + 1
+        val queued = List(p.mediaItemCount) { p.getMediaItemAt(it).isQueued }
+        val from = queueInsertIndex(p.currentMediaItemIndex, queued)
         if (from >= p.mediaItemCount - 1) return
-        val rest = (from until p.mediaItemCount).map { p.getMediaItemAt(it).toTrack() }.shuffled()
-        p.replaceMediaItems(from, p.mediaItemCount, rest.map { it.toMediaItem() })
+        val rest = (from until p.mediaItemCount).map { p.getMediaItemAt(it) }.shuffled()
+        p.replaceMediaItems(from, p.mediaItemCount, rest)
         message = "Antrean diacak"
     }
 
@@ -229,6 +254,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun back() {
         when {
+            accountOpen -> accountOpen = false
             lyricsOpen -> lyricsOpen = false
             playerOpen -> playerOpen = false
             pages.isNotEmpty() -> pages.removeAt(pages.lastIndex)
@@ -236,5 +262,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val canGoBack get() = lyricsOpen || playerOpen || pages.isNotEmpty() || tab != Tab.HOME
+    val canGoBack get() = accountOpen || lyricsOpen || playerOpen || pages.isNotEmpty() || tab != Tab.HOME
 }

@@ -43,6 +43,11 @@ class HybridSource(
             .distinctBy { it.id }
     }
 
+    fun clearCache() {
+        cache.clear()
+        useFallback.clear()
+    }
+
     /** Dipanggil saat pemutaran error. False kalau cadangan sudah pernah dicoba. */
     fun reportPlaybackFailure(videoId: String): Boolean {
         cache.remove(videoId)

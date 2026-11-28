@@ -1,6 +1,10 @@
 package com.universe.music.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.universe.music.player.largeArtwork
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +104,7 @@ fun HomeScreen(vm: AppViewModel) {
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { Header(greeting) }
+        item { Header(greeting) { vm.accountOpen = true } }
         item {
             val featured = vm.shelves[HOME_SHELVES[0].second]?.tracks?.firstOrNull()
             Row(
@@ -158,6 +162,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.trackList(
             active = vm.current?.id == track.id,
             onClick = { vm.play(tracks, i) },
             onMenu = { vm.sheet = Sheet.TrackMenu(track) },
+            onQueue = { vm.enqueue(track) },
         )
     }
 }
@@ -172,7 +177,7 @@ fun SearchScreen(vm: AppViewModel) {
     val idle = vm.search == Loadable()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Header("PENCARIAN")
+            Header("PENCARIAN") { vm.accountOpen = true }
             OutlinedTextField(
                 value = vm.query,
                 onValueChange = { if (it.isEmpty()) vm.clearSearch() else vm.query = it },
@@ -193,31 +198,59 @@ fun SearchScreen(vm: AppViewModel) {
                 item { SectionTitle("RIWAYAT PENCARIAN", "HAPUS") { Store.clearSearches() } }
                 items(Store.searches.toList()) { q -> MenuRow(Icons.Filled.History, q) { run(q) } }
             }
-            item { SectionTitle("PETA SEKTOR") }
-            items(GENRES.chunked(3).withIndex().toList()) { (row, genres) ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    genres.forEachIndexed { column, (name, query) ->
-                        val color = if ((row + column) % 2 == 0) Teal else Pink
-                        Box(
-                            Modifier.weight(1f).height(104.dp)
-                                .offset(y = if (column == 1) 8.dp else 0.dp)
-                                .clip(Hexagon)
-                                .background(Brush.verticalGradient(listOf(color.copy(alpha = .35f), Panel)))
-                                .border(2.dp, color, Hexagon)
-                                .clickable { vm.open(Page.Results(name.uppercase(), query)) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(name.uppercase(), fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
-                        }
-                    }
-                }
+            item {
+                SectionTitle("PETA SEKTOR", "LIHAT SEMUA") { vm.open(Page.Genres) }
+                Honeycomb(vm, GENRES.take(7))
             }
         } else {
             item { StateNotice(vm.search) { run(vm.query) } }
             trackList(vm, vm.search.tracks)
+        }
+    }
+}
+
+/** Tujuh hexagon dalam susunan sarang lebah 2-3-2. */
+@Composable
+private fun Honeycomb(vm: AppViewModel, genres: List<Pair<String, String>>) {
+    LaunchedEffect(Unit) { genres.forEach { vm.loadShelf(it.second) } }
+    // (kolom, baris) dalam satuan 0,75 lebar dan 1 tinggi hexagon. Urutan pertama di tengah.
+    val slots = listOf(1f to 1f, 1f to 0f, 0f to .5f, 2f to .5f, 0f to 1.5f, 2f to 1.5f, 1f to 2f)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val width = minOf(maxWidth, 420.dp) / 2.5f
+        val height = width * 0.866f
+        val left = (maxWidth - width * 2.5f) / 2
+        Box(Modifier.fillMaxWidth().height(height * 3)) {
+            genres.zip(slots).forEachIndexed { i, (genre, slot) ->
+                val (name, query) = genre
+                val color = if (i == 0) Pink else Teal
+                Box(
+                    Modifier.offset(x = left + width * 0.75f * slot.first, y = height * slot.second)
+                        .size(width, height)
+                        .padding(3.dp)
+                        .clip(Hexagon)
+                        .background(Brush.verticalGradient(listOf(color.copy(alpha = .35f), Panel)))
+                        .clickable { vm.open(Page.Results(name.uppercase(), query)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val art = vm.shelves[query]?.tracks?.firstOrNull()?.thumbnailUrl
+                    if (art != null) {
+                        AsyncImage(largeArtwork(art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = .25f), Night.copy(alpha = .9f))))
+                            .border(2.dp, color, Hexagon),
+                    )
+                    Text(
+                        name.uppercase(),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp, vertical = 12.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -227,7 +260,7 @@ fun LibraryScreen(vm: AppViewModel) {
     var section by rememberSaveable { mutableStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Header("BRANKAS DIGITAL")
+            Header("BRANKAS DIGITAL") { vm.accountOpen = true }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Playlist", "Artis", "Riwayat").forEachIndexed { i, name ->
                     FilterChip(selected = section == i, onClick = { section = i }, label = { Text(name) }, shape = Chamfer)
@@ -299,7 +332,7 @@ fun MenuRow(
 private fun Hint(text: String) = Text(text, color = Dim, modifier = Modifier.padding(24.dp))
 
 @Composable
-private fun TopBar(vm: AppViewModel, title: String, actions: @Composable () -> Unit = {}) {
+fun TopBar(vm: AppViewModel, title: String, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(vm::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
         Text(title, color = Teal, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -325,6 +358,15 @@ private fun PlayButtons(vm: AppViewModel, tracks: List<Track>) {
 fun PageScreen(vm: AppViewModel, page: Page) {
     when (page) {
         Page.Liked -> TrackPage(vm, "Lagu yang Disukai", Store.liked.toList(), "Tekan ikon hati pada lagu untuk menyimpannya.")
+        Page.Genres -> LazyColumn(Modifier.fillMaxSize()) {
+            item { TopBar(vm, "Semua genre") }
+            items(GENRES) { (name, query) ->
+                MenuRow(Icons.Filled.LibraryMusic, name) { vm.open(Page.Results(name.uppercase(), query)) }
+            }
+        }
+        Page.History -> TrackPage(vm, "Baru diputar", Store.recent.toList(), "Belum ada riwayat.")
+        Page.Settings -> SettingsScreen(vm)
+        Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {
             LaunchedEffect(page.query) { vm.loadShelf(page.query, retry = true) }
             val state = vm.shelves[page.query]
@@ -392,7 +434,13 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
         itemsIndexed(playlist.tracks, key = { _, t -> t.id }) { i, track ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    TrackRow(track, vm.current?.id == track.id, { vm.play(playlist.tracks, i) }) { vm.sheet = Sheet.TrackMenu(track) }
+                    TrackRow(
+                        track,
+                        active = vm.current?.id == track.id,
+                        onClick = { vm.play(playlist.tracks, i) },
+                        onMenu = { vm.sheet = Sheet.TrackMenu(track) },
+                        onQueue = { vm.enqueue(track) },
+                    )
                 }
                 IconButton({ Store.removeFromPlaylist(id, track.id) }) { Icon(Icons.Filled.Close, "Keluarkan", tint = Dim) }
             }

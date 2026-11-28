@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.universe.music.source.AudioPrefs
+import com.universe.music.source.Quality
 import com.universe.music.source.Track
 import java.util.UUID
 import org.json.JSONArray
@@ -33,8 +35,60 @@ object Store {
             prefs.edit().putBoolean("autoplay", value).apply()
         }
 
+    private var nameState by mutableStateOf("")
+    var name: String
+        get() = nameState
+        set(value) {
+            nameState = value
+            prefs.edit().putString("name", value).apply()
+        }
+
+    private var photoState by mutableStateOf<String?>(null)
+    var photo: String?
+        get() = photoState
+        set(value) {
+            photoState = value
+            prefs.edit().putString("photo", value).apply()
+        }
+
+    private var skipSilenceState by mutableStateOf(false)
+    var skipSilence: Boolean
+        get() = skipSilenceState
+        set(value) {
+            skipSilenceState = value
+            prefs.edit().putBoolean("skipSilence", value).apply()
+        }
+
+    private var privateState by mutableStateOf(false)
+    var privateSession: Boolean
+        get() = privateState
+        set(value) {
+            privateState = value
+            prefs.edit().putBoolean("private", value).apply()
+        }
+
+    private var qualityState by mutableStateOf(Quality.HIGH)
+    var quality: Quality
+        get() = qualityState
+        set(value) {
+            qualityState = value
+            AudioPrefs.quality = value
+            prefs.edit().putString("quality", value.name).apply()
+        }
+
+    fun clearRecent() {
+        recent.clear()
+        save("recent", JSONArray())
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("universe", Context.MODE_PRIVATE)
+        nameState = prefs.getString("name", "").orEmpty()
+        photoState = prefs.getString("photo", null)
+        skipSilenceState = prefs.getBoolean("skipSilence", false)
+        privateState = prefs.getBoolean("private", false)
+        qualityState = Quality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: Quality.HIGH
+        AudioPrefs.quality = qualityState
         autoplayState = prefs.getBoolean("autoplay", true)
         liked.addAll(readArray("liked").toTracks())
         recent.addAll(readArray("recent").toTracks())
@@ -61,6 +115,7 @@ object Store {
     }
 
     fun addRecent(track: Track) {
+        if (privateSession) return
         recent.removeAll { it.id == track.id }
         recent.add(0, track)
         while (recent.size > 50) recent.removeAt(recent.lastIndex)
@@ -68,6 +123,7 @@ object Store {
     }
 
     fun addSearch(query: String) {
+        if (privateSession) return
         searches.removeAll { it.equals(query, ignoreCase = true) }
         searches.add(0, query)
         while (searches.size > 10) searches.removeAt(searches.lastIndex)

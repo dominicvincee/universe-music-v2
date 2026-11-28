@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.universe.music.ui.AccountDrawer
 import com.universe.music.ui.AppViewModel
 import com.universe.music.ui.Backdrop
 import com.universe.music.ui.HomeScreen
@@ -93,6 +94,7 @@ private fun App(vm: AppViewModel) {
                 }
             },
             containerColor = Color.Transparent,
+            contentColor = Color.White,
             modifier = Modifier.background(Backdrop),
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
@@ -106,6 +108,7 @@ private fun App(vm: AppViewModel) {
             }
         }
         if (vm.playerOpen) PlayerScreen(vm)
+        AccountDrawer(vm)
         Sheets(vm)
         SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = androidx.compose.ui.unit.Dp(48f)))
     }

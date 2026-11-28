@@ -21,6 +21,8 @@ object LyricsRepository {
     private val noise = Regex("""\s*[(\[][^)\]]*(official|video|audio|lyric|lirik|visualizer|remaster|feat\.?|ft\.)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val timeTag = Regex("""\[(\d+):(\d{2})(?:[.:](\d{1,3}))?]""")
 
+    fun clear() = cache.clear()
+
     suspend fun get(id: String, title: String, artist: String, durationMs: Long): List<LyricLine> {
         cache[id]?.let { return it }
         val cleanTitle = title.replace(noise, "").trim()

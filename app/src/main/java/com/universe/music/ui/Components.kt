@@ -1,6 +1,20 @@
 package com.universe.music.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,18 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.universe.music.R
+import com.universe.music.data.Store
+import java.io.File
 import com.universe.music.source.Track
 
 @Composable
-fun Header(title: String) {
+fun Header(title: String, onAccount: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painterResource(R.drawable.logo),
-                null,
-                Modifier.size(44.dp).clip(Hexagon).border(1.dp, Teal, Hexagon),
-                contentScale = ContentScale.Crop,
-            )
+        Row(Modifier.clickable(onClickLabel = "Buka menu akun", onClick = onAccount), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(44.dp)
             Column(Modifier.padding(start = 12.dp)) {
                 Text("UNIVERSE", fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                 Text("MUSIC", color = Pink, fontSize = 12.sp, letterSpacing = 6.sp)
@@ -61,6 +72,18 @@ fun Header(title: String) {
             letterSpacing = 2.sp,
             modifier = Modifier.padding(top = 14.dp),
         )
+    }
+}
+
+/** Foto profil; sebelum dipilih, memakai logo aplikasi. */
+@Composable
+fun Avatar(size: Dp) {
+    val modifier = Modifier.size(size).clip(Hexagon).border(1.dp, Teal, Hexagon)
+    val photo = Store.photo
+    if (photo == null) {
+        Image(painterResource(R.drawable.logo), null, modifier, contentScale = ContentScale.Crop)
+    } else {
+        AsyncImage(File(photo), null, modifier, contentScale = ContentScale.Crop)
     }
 }
 
@@ -86,9 +109,16 @@ fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrackRow(track: Track, active: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+fun TrackRow(
+    track: Track,
+    active: Boolean,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    onQueue: (() -> Unit)? = null,
+) {
+    SwipeToQueue(track.id, onQueue) { slide ->
     Row(
-        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onMenu)
+        slide.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onMenu)
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -96,13 +126,54 @@ fun TrackRow(track: Track, active: Boolean, onClick: () -> Unit, onMenu: () -> U
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 track.title,
-                color = if (active) Teal else androidx.compose.ui.graphics.Color.White,
+                color = if (active) Teal else Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(track.artist, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onMenu) { Icon(Icons.Filled.MoreVert, "Opsi lagu", tint = Dim) }
+    }
+    }
+}
+
+/** Geser baris ke kanan lalu lepas untuk memasukkan lagu ke antrean. */
+@Composable
+private fun SwipeToQueue(key: String, onQueue: (() -> Unit)?, content: @Composable (Modifier) -> Unit) {
+    if (onQueue == null) {
+        content(Modifier)
+        return
+    }
+    val action by rememberUpdatedState(onQueue)
+    var offset by remember(key) { mutableStateOf(0f) }
+    val shown by animateFloatAsState(offset, label = "geser")
+    val density = LocalDensity.current
+    val threshold = with(density) { 88.dp.toPx() }
+    val limit = with(density) { 120.dp.toPx() }
+    Box(
+        Modifier.pointerInput(key) {
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (offset >= threshold) action()
+                    offset = 0f
+                },
+                onDragCancel = { offset = 0f },
+            ) { _, amount -> offset = (offset + amount).coerceIn(0f, limit) }
+        },
+    ) {
+        if (shown > 1f) {
+            Box(
+                Modifier.matchParentSize().background(if (offset >= threshold) Teal else Panel).padding(start = 24.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.QueueMusic,
+                    "Tambahkan ke antrean",
+                    tint = if (offset >= threshold) Night else Teal,
+                )
+            }
+        }
+        content(Modifier.offset { IntOffset(shown.roundToInt(), 0) }.background(if (shown > 1f) Night else Color.Transparent))
     }
 }
 

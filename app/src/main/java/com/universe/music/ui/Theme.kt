@@ -3,9 +3,11 @@ package com.universe.music.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -15,7 +17,7 @@ val Pink = Color(0xFFFF4FB0)
 val Violet = Color(0xFF8B5CF6)
 val Night = Color(0xFF080B16)
 val Panel = Color(0xFF111A2B)
-val Dim = Color(0xFF93A4BD)
+val Dim = Color(0xFFB6C4DA)
 
 val Chamfer = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp)
 val NeonBorder = BorderStroke(1.dp, Brush.linearGradient(listOf(Teal, Violet, Pink)))
@@ -50,6 +52,7 @@ fun UniverseTheme(content: @Composable () -> Unit) {
             surfaceContainerHigh = Panel,
             surfaceContainerHighest = Color(0xFF18243A),
         ),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+    }
 }

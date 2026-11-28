@@ -89,10 +89,14 @@ class NewPipeSource : MusicSource {
 
     override suspend fun resolve(videoId: String): AudioStreamUrl = runInterruptible(Dispatchers.IO) {
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-        val audio = info.audioStreams
+        val streams = info.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-            .maxByOrNull { it.averageBitrate }
-            ?: error("NewPipe tidak menemukan stream audio")
+            .sortedBy { it.averageBitrate }
+        val audio = when (AudioPrefs.quality) {
+            Quality.LOW -> streams.firstOrNull()
+            Quality.AUTO -> streams.getOrNull(streams.size / 2)
+            Quality.HIGH -> streams.lastOrNull()
+        } ?: error("NewPipe tidak menemukan stream audio")
         AudioStreamUrl(audio.content)
     }
 }

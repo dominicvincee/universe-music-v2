@@ -11,6 +11,8 @@
 - Pemutar layar penuh dengan lirik tersinkron dari [LRCLIB](https://lrclib.net)
 - Putar berikutnya, antrean, radio lagu, autoplay, pewaktu tidur, kecepatan putar
 - Lagu yang Disukai, bagikan lagu, geser mini player untuk ganti lagu
+- Geser lagu ke kanan untuk menambahkannya ke antrean
+- Profil lokal dan pengaturan (autoplay, lewati hening, kualitas audio, sesi pribadi, cache)
 
 ## Build
 
