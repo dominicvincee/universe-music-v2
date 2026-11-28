@@ -1,6 +1,7 @@
 package com.universe.music.player
 
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -16,13 +17,25 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.universe.music.source.HybridSource
+import com.universe.music.Sources
+import com.universe.music.data.Store
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 @OptIn(UnstableApi::class)
 class PlayerService : MediaSessionService() {
-    private val source by lazy { HybridSource() }
+    private val source get() = Sources.music
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var autoplayJob: Job? = null
     private var session: MediaSession? = null
 
     override fun onCreate() {
@@ -59,7 +72,30 @@ class PlayerService : MediaSessionService() {
                 val id = player.currentMediaItem?.mediaId ?: return
                 if (source.reportPlaybackFailure(id)) player.prepare()
             }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                mediaItem?.let { Store.addRecent(it.toTrack()) }
+                extendQueue(player)
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    SleepTimer.state.value = Sleep.Off
+                }
+            }
         })
+
+        scope.launch {
+            SleepTimer.state.collectLatest { sleep ->
+                player.pauseAtEndOfMediaItems = sleep == Sleep.EndOfTrack
+                if (sleep is Sleep.At) {
+                    // Dicek berkala dengan jam dinding supaya tidak meleset saat HP tidur.
+                    while (System.currentTimeMillis() < sleep.endsAtMillis) delay(1000)
+                    player.pause()
+                    SleepTimer.state.value = Sleep.Off
+                }
+            }
+        }
 
         session = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
@@ -69,16 +105,37 @@ class PlayerService : MediaSessionService() {
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
                     mediaItems.map {
-                        it.buildUpon().setUri("um://track/${Uri.encode(it.mediaId)}").build()
+                        it.buildUpon().setUri(streamUri(it.mediaId)).build()
                     }.toMutableList(),
                 )
             })
             .build()
     }
 
+    /** Autoplay: tambah lagu serupa saat antrean sampai di lagu terakhir. */
+    private fun extendQueue(player: Player) {
+        autoplayJob?.cancel()
+        if (!Store.autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (player.mediaItemCount == 0 || player.currentMediaItemIndex < player.mediaItemCount - 1) return
+        val seed = player.currentMediaItem?.toTrack() ?: return
+        autoplayJob = scope.launch {
+            try {
+                val queued = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }.toSet()
+                val next = source.radio(seed).filterNot { it.id in queued }.take(10)
+                player.addMediaItems(next.map { it.toMediaItem() })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("PlayerService", "Autoplay gagal", e)
+            }
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        scope.cancel()
+        SleepTimer.state.value = Sleep.Off
         session?.run {
             player.release()
             release()

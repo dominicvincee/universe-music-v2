@@ -1,170 +1,112 @@
 package com.universe.music
 
-import android.content.ComponentName
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.clickable
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
-import coil3.compose.AsyncImage
-import com.universe.music.player.PlayerService
-import com.universe.music.source.HybridSource
-import com.universe.music.source.Track
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.Color
+import com.universe.music.ui.AppViewModel
+import com.universe.music.ui.Backdrop
+import com.universe.music.ui.HomeScreen
+import com.universe.music.ui.LibraryScreen
+import com.universe.music.ui.MiniPlayer
+import com.universe.music.ui.PageScreen
+import com.universe.music.ui.Panel
+import com.universe.music.ui.PlayerScreen
+import com.universe.music.ui.SearchScreen
+import com.universe.music.ui.Sheet
+import com.universe.music.ui.Sheets
+import com.universe.music.ui.Tab
+import com.universe.music.ui.UniverseTheme
 
 class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { App() }
-            }
+            UniverseTheme { App(vm) }
         }
     }
 }
 
 @Composable
-private fun App() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val source = remember { HybridSource() }
-
-    var query by remember { mutableStateOf("") }
-    var tracks by remember { mutableStateOf(emptyList<Track>()) }
-    var status by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf<Job?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var controller by remember { mutableStateOf<MediaController?>(null) }
-    var nowPlaying by remember { mutableStateOf("") }
-    var isPlaying by remember { mutableStateOf(false) }
-
-    DisposableEffect(Unit) {
-        val token = SessionToken(context, ComponentName(context, PlayerService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
-        future.addListener({
-            if (future.isCancelled) return@addListener
-            val player = future.get()
-            fun sync() {
-                nowPlaying = player.mediaMetadata.title?.toString().orEmpty()
-                isPlaying = player.isPlaying
-            }
-            player.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = sync()
-            })
-            sync()
-            controller = player
-        }, ContextCompat.getMainExecutor(context))
-        onDispose { MediaController.releaseFuture(future) }
+private fun App(vm: AppViewModel) {
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm.message) {
+        val message = vm.message ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        vm.message = null
     }
+    BackHandler(enabled = vm.canGoBack, onBack = vm::back)
 
-    fun search() {
-        if (query.isBlank()) return
-        searching?.cancel()
-        searching = scope.launch {
-            loading = true
-            status = ""
-            try {
-                tracks = source.search(query.trim())
-                if (tracks.isEmpty()) status = "Tidak ada hasil"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                status = "Gagal mencari: ${e.message}"
-            }
-            loading = false
-        }
-    }
-
-    fun play(index: Int) {
-        val player = controller ?: return
-        val items = tracks.map { track ->
-            MediaItem.Builder()
-                .setMediaId(track.id)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(track.title)
-                        .setArtist(track.artist)
-                        .setArtworkUri(track.thumbnailUrl?.let(android.net.Uri::parse))
-                        .build(),
-                )
-                .build()
-        }
-        player.setMediaItems(items, index, 0L)
-        player.prepare()
-        player.play()
-    }
-
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Cari lagu") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { search() }),
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-        )
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (status.isNotEmpty()) Text(status, Modifier.padding(16.dp))
-
-        LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
-                ListItem(
-                    headlineContent = { Text(track.title, maxLines = 1) },
-                    supportingContent = { Text(track.artist, maxLines = 1) },
-                    leadingContent = { AsyncImage(track.thumbnailUrl, null, Modifier.size(48.dp)) },
-                    modifier = Modifier.clickable { play(index) },
-                )
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            bottomBar = {
+                Column {
+                    MiniPlayer(vm)
+                    NavigationBar(containerColor = Panel) {
+                        listOf(
+                            Triple(Tab.HOME, Icons.Filled.Home, "Beranda"),
+                            Triple(Tab.SEARCH, Icons.Filled.Search, "Cari"),
+                            Triple(Tab.LIBRARY, Icons.Filled.LibraryMusic, "Koleksi"),
+                        ).forEach { (tab, icon, label) ->
+                            NavigationBarItem(
+                                selected = vm.tab == tab,
+                                onClick = { vm.selectTab(tab) },
+                                icon = { Icon(icon, null) },
+                                label = { Text(label) },
+                            )
+                        }
+                        // Bukan menu: hanya membuka popup.
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = { vm.sheet = Sheet.Create },
+                            icon = { Icon(Icons.Filled.Add, null) },
+                            label = { Text("Buat") },
+                        )
+                    }
+                }
+            },
+            containerColor = Color.Transparent,
+            modifier = Modifier.background(Backdrop),
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                val page = vm.pages.lastOrNull()
+                when {
+                    page != null -> PageScreen(vm, page)
+                    vm.tab == Tab.HOME -> HomeScreen(vm)
+                    vm.tab == Tab.SEARCH -> SearchScreen(vm)
+                    else -> LibraryScreen(vm)
+                }
             }
         }
-
-        if (nowPlaying.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(nowPlaying, Modifier.weight(1f), maxLines = 1)
-                Button(onClick = {
-                    controller?.let { if (it.isPlaying) it.pause() else it.play() }
-                }) { Text(if (isPlaying) "Jeda" else "Putar") }
-            }
-        }
+        if (vm.playerOpen) PlayerScreen(vm)
+        Sheets(vm)
+        SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = androidx.compose.ui.unit.Dp(48f)))
     }
 }

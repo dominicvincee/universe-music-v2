@@ -5,6 +5,13 @@
 
 `HybridSource` memakai InnerTubeX dulu, lalu NewPipeExtractor kalau gagal (search maupun stream).
 
+## Fitur
+
+- Beranda, Cari (genre + riwayat), Koleksi (playlist, folder, artis, riwayat)
+- Pemutar layar penuh dengan lirik tersinkron dari [LRCLIB](https://lrclib.net)
+- Putar berikutnya, antrean, radio lagu, autoplay, pewaktu tidur, kecepatan putar
+- Lagu yang Disukai, bagikan lagu, geser mini player untuk ganti lagu
+
 ## Build
 
 GitHub: tab **Actions** → **Build APK** → unduh artifact `universe-music-debug`.

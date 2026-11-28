@@ -1,0 +1,240 @@
+package com.universe.music.ui
+
+import android.app.Application
+import android.content.ComponentName
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.universe.music.Sources
+import com.universe.music.data.Store
+import com.universe.music.player.PlayerService
+import com.universe.music.player.toMediaItem
+import com.universe.music.player.toTrack
+import com.universe.music.source.Track
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+enum class Tab { HOME, SEARCH, LIBRARY }
+
+sealed interface Page {
+    data class PlaylistPage(val id: String) : Page
+    data object Liked : Page
+    data class FolderPage(val id: String) : Page
+    data class Results(val title: String, val query: String) : Page
+}
+
+sealed interface Sheet {
+    data object Create : Sheet
+    data class NewPlaylist(val folderId: String? = null, val first: Track? = null) : Sheet
+    data object NewFolder : Sheet
+    data class TrackMenu(val track: Track) : Sheet
+    data class AddToPlaylist(val track: Track) : Sheet
+    data object Queue : Sheet
+    data object Timer : Sheet
+    data object Speed : Sheet
+}
+
+data class Loadable(val tracks: List<Track> = emptyList(), val loading: Boolean = false, val error: String? = null)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    var tab by mutableStateOf(Tab.HOME)
+    val pages = mutableStateListOf<Page>()
+    var sheet by mutableStateOf<Sheet?>(null)
+    var playerOpen by mutableStateOf(false)
+    var lyricsOpen by mutableStateOf(false)
+    var message by mutableStateOf<String?>(null)
+
+    var query by mutableStateOf("")
+    var search by mutableStateOf(Loadable())
+    private var searchJob: Job? = null
+
+    /** Hasil search yang dipakai beranda dan halaman genre. */
+    val shelves = mutableStateMapOf<String, Loadable>()
+
+    var current by mutableStateOf<Track?>(null)
+        private set
+    var queue by mutableStateOf(emptyList<Track>())
+        private set
+    var index by mutableStateOf(0)
+        private set
+    var playing by mutableStateOf(false)
+        private set
+    var buffering by mutableStateOf(false)
+        private set
+    var repeatMode by mutableStateOf(Player.REPEAT_MODE_OFF)
+        private set
+    var speed by mutableStateOf(1f)
+        private set
+
+    var player: MediaController? = null
+        private set
+
+    private val future = MediaController.Builder(
+        app,
+        SessionToken(app, ComponentName(app, PlayerService::class.java)),
+    ).buildAsync()
+
+    init {
+        future.addListener({
+            if (future.isCancelled) return@addListener
+            val controller = runCatching { future.get() }.getOrNull() ?: return@addListener
+            controller.addListener(object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) = sync(player)
+
+                override fun onPlayerError(error: PlaybackException) {
+                    message = "Gagal memutar lagu"
+                }
+            })
+            player = controller
+            sync(controller)
+        }, ContextCompat.getMainExecutor(app))
+    }
+
+    private fun sync(p: Player) {
+        queue = List(p.mediaItemCount) { p.getMediaItemAt(it).toTrack() }
+        index = p.currentMediaItemIndex
+        current = p.currentMediaItem?.toTrack()
+        playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
+        buffering = p.playbackState == Player.STATE_BUFFERING
+        repeatMode = p.repeatMode
+        speed = p.playbackParameters.speed
+        if (current == null) playerOpen = false
+    }
+
+    override fun onCleared() = MediaController.releaseFuture(future)
+
+    fun play(tracks: List<Track>, start: Int = 0) {
+        val p = player ?: return
+        if (tracks.isEmpty()) return
+        p.setMediaItems(tracks.map { it.toMediaItem() }, start, 0L)
+        p.prepare()
+        p.play()
+    }
+
+    fun shufflePlay(tracks: List<Track>) = play(tracks.shuffled())
+
+    fun toggle() {
+        val p = player ?: return
+        when {
+            playing -> p.pause()
+            else -> {
+                if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
+                p.play()
+            }
+        }
+    }
+
+    fun playNext(track: Track) {
+        val p = player ?: return
+        if (p.mediaItemCount == 0) return play(listOf(track))
+        p.addMediaItem(p.currentMediaItemIndex + 1, track.toMediaItem())
+        message = "Diputar setelah ini"
+    }
+
+    fun enqueue(track: Track) {
+        val p = player ?: return
+        if (p.mediaItemCount == 0) return play(listOf(track))
+        p.addMediaItem(track.toMediaItem())
+        message = "Ditambahkan ke antrean"
+    }
+
+    /** Mengacak lagu setelah yang sedang diputar, jadi urutannya terlihat di antrean. */
+    fun shuffleUpcoming() {
+        val p = player ?: return
+        val from = p.currentMediaItemIndex + 1
+        if (from >= p.mediaItemCount - 1) return
+        val rest = (from until p.mediaItemCount).map { p.getMediaItemAt(it).toTrack() }.shuffled()
+        p.replaceMediaItems(from, p.mediaItemCount, rest.map { it.toMediaItem() })
+        message = "Antrean diacak"
+    }
+
+    fun cycleRepeat() {
+        val p = player ?: return
+        p.repeatMode = when (p.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun startRadio(track: Track) {
+        message = "Menyiapkan radio…"
+        viewModelScope.launch {
+            try {
+                play(listOf(track) + Sources.music.radio(track).take(25))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Radio gagal dimuat"
+            }
+        }
+    }
+
+    fun toggleLike(track: Track) {
+        Store.toggleLike(track)
+        message = if (Store.isLiked(track.id)) "Disimpan ke Lagu yang Disukai" else "Dihapus dari Lagu yang Disukai"
+    }
+
+    fun submitSearch(text: String = query) {
+        val q = text.trim()
+        if (q.isEmpty()) return
+        query = q
+        Store.addSearch(q)
+        searchJob?.cancel()
+        search = Loadable(loading = true)
+        searchJob = viewModelScope.launch { search = fetch(q) }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        query = ""
+        search = Loadable()
+    }
+
+    fun loadShelf(q: String, retry: Boolean = false) {
+        val old = shelves[q]
+        if (old != null && !(retry && old.error != null)) return
+        shelves[q] = Loadable(loading = true)
+        viewModelScope.launch { shelves[q] = fetch(q) }
+    }
+
+    private suspend fun fetch(q: String): Loadable = try {
+        val tracks = Sources.music.search(q)
+        Loadable(tracks, error = if (tracks.isEmpty()) "Tidak ada hasil" else null)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Loadable(error = "Gagal memuat. Cek koneksi lalu coba lagi.")
+    }
+
+    fun open(page: Page) {
+        pages.add(page)
+    }
+
+    fun selectTab(next: Tab) {
+        tab = next
+        pages.clear()
+    }
+
+    fun back() {
+        when {
+            lyricsOpen -> lyricsOpen = false
+            playerOpen -> playerOpen = false
+            pages.isNotEmpty() -> pages.removeAt(pages.lastIndex)
+            else -> tab = Tab.HOME
+        }
+    }
+
+    val canGoBack get() = lyricsOpen || playerOpen || pages.isNotEmpty() || tab != Tab.HOME
+}

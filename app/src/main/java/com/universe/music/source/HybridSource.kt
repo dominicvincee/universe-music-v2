@@ -33,6 +33,16 @@ class HybridSource(
         return stream
     }
 
+    /** Lagu serupa; kalau gagal, pakai lagu lain dari artis yang sama. */
+    suspend fun radio(seed: Track): List<Track> {
+        val related = attempt("radio") {
+            (fallback as? NewPipeSource)?.related(seed.id)?.ifEmpty { null } ?: error("Tidak ada lagu terkait")
+        }
+        return (related ?: search(seed.artist.ifBlank { seed.title }).shuffled())
+            .filterNot { it.id == seed.id }
+            .distinctBy { it.id }
+    }
+
     /** Dipanggil saat pemutaran error. False kalau cadangan sudah pernah dicoba. */
     fun reportPlaybackFailure(videoId: String): Boolean {
         cache.remove(videoId)
@@ -43,12 +53,12 @@ class HybridSource(
         try {
             withTimeout(TIMEOUT_MS) { block() }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            Log.w(TAG, "InnerTubeX $label timeout", e)
+            Log.w(TAG, "Sumber $label timeout", e)
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "InnerTubeX $label gagal", e)
+            Log.w(TAG, "Sumber $label gagal", e)
             null
         }
 

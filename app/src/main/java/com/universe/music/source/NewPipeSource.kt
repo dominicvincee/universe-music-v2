@@ -71,6 +71,22 @@ class NewPipeSource : MusicSource {
             }
     }
 
+    /** Lagu terkait dari halaman video, disaring ke durasi yang wajar untuk lagu. */
+    suspend fun related(videoId: String): List<Track> = runInterruptible(Dispatchers.IO) {
+        val youtube = ServiceList.YouTube
+        StreamInfo.getInfo(youtube, "https://www.youtube.com/watch?v=$videoId").relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .filter { it.duration in 60..600 }
+            .map { item ->
+                Track(
+                    id = youtube.streamLHFactory.getId(item.url),
+                    title = item.name,
+                    artist = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                    thumbnailUrl = item.thumbnails.lastOrNull()?.url,
+                )
+            }
+    }
+
     override suspend fun resolve(videoId: String): AudioStreamUrl = runInterruptible(Dispatchers.IO) {
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
         val audio = info.audioStreams
