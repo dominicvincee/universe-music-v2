@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Isi dari Firebase Console > Project settings. Lihat docs/FIREBASE.md. -->
 <resources>
-    <string name="firebase_api_key" translatable="false"></string>
-    <string name="firebase_project_id" translatable="false"></string>
+    <string name="firebase_api_key" translatable="false">AIzaSyAh-7FXcTJfOc8MGSW63YZF0JpeIGEM--A</string>
+    <string name="firebase_project_id" translatable="false">universe-music-8b1bb</string>
 </resources>
