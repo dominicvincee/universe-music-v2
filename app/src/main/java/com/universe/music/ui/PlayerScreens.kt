@@ -1,5 +1,11 @@
 package com.universe.music.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -142,6 +148,54 @@ fun MiniPlayer(vm: AppViewModel) {
             progress = { if (progress.duration > 0) progress.position.toFloat() / progress.duration else 0f },
             modifier = Modifier.fillMaxWidth().height(2.dp),
         )
+    }
+}
+
+private const val TITLE_MS = 4_000L
+private const val LYRICS_MS = 12_000L
+
+/** Isi banner beranda: judul lagu dan lirik berjalan muncul bergantian, bergeser ke atas. */
+@Composable
+fun NowPlayingTicker(vm: AppViewModel, modifier: Modifier) {
+    val track = vm.current
+    if (track == null) {
+        Box(modifier, contentAlignment = Alignment.CenterStart) {
+            Text("Play a song to see it here", color = Dim, fontSize = 13.sp)
+        }
+        return
+    }
+    val progress = progress(vm)
+    val lyrics = lyrics(track, progress.duration, 0)
+    val synced = lyrics.lines.firstOrNull()?.timeMs != null
+    val line = if (synced) lyrics.lines.lastOrNull { (it.timeMs ?: 0) <= progress.position + 200 }?.text else null
+    var showLyrics by remember(track.id) { mutableStateOf(false) }
+    LaunchedEffect(track.id, synced) {
+        showLyrics = false
+        while (synced) {
+            delay(if (showLyrics) LYRICS_MS else TITLE_MS)
+            showLyrics = !showLyrics
+        }
+    }
+    // null = tampilkan judul; selain itu baris lirik yang sedang dinyanyikan.
+    val content = if (showLyrics) line else null
+    AnimatedContent(
+        targetState = content,
+        transitionSpec = {
+            (slideInVertically(tween(450)) { it } + fadeIn(tween(450))) togetherWith
+                (slideOutVertically(tween(450)) { -it } + fadeOut(tween(250)))
+        },
+        modifier = modifier.clipToBounds().clickable { vm.playerOpen = true },
+        label = "lagu dan lirik",
+    ) { lyric ->
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+            if (lyric == null) {
+                Text(if (vm.playing) "♫ NOW PLAYING" else "❚❚ PAUSED", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(track.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Text(lyric, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

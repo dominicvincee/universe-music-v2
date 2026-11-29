@@ -1,6 +1,7 @@
 package com.universe.music
 
 import android.app.Application
+import com.universe.music.data.Cloud
 import com.universe.music.data.Store
 import com.universe.music.source.HybridSource
 
@@ -8,6 +9,7 @@ class UniverseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        Cloud.init(this)
     }
 }
 

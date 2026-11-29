@@ -1,5 +1,8 @@
 package com.universe.music.ui
 
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
+import com.universe.music.data.Cloud
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -151,7 +154,7 @@ fun ProfileScreen(vm: AppViewModel) {
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Change profile photo")
         }
-        Text("Your profile is stored on this phone only.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+        Text("Your name and photo are stored on this phone only.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
     }
     if (editing) NameDialog("Edit name", Store.name, "Save", { editing = false }) { Store.name = it }
 }
@@ -181,13 +184,22 @@ fun SettingsScreen(vm: AppViewModel, showBack: Boolean = true) {
                 Avatar(68.dp)
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     Text(displayName(), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Local profile", color = Dim, fontSize = 13.sp)
+                    Text(Cloud.account?.email ?: "Local profile", color = Dim, fontSize = 13.sp)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
 
             Group("Account") {
-                MenuRow(Icons.Filled.Person, "Account", "View and edit your profile") { vm.open(Page.Profile) }
+                MenuRow(Icons.Filled.Person, "Profile", "View and edit your profile") { vm.open(Page.Profile) }
+                val account = Cloud.account
+                if (account == null) {
+                    MenuRow(Icons.AutoMirrored.Filled.Login, "Sign in", "Share playlists with friends") { vm.open(Page.Login) }
+                } else {
+                    MenuRow(Icons.AutoMirrored.Filled.Logout, "Logout", account.email, Pink) {
+                        Cloud.signOut()
+                        vm.message = "Signed out"
+                    }
+                }
                 MenuRow(Icons.Filled.GraphicEq, "Music Quality", Store.quality.label) { qualityOpen = !qualityOpen }
                 if (qualityOpen) {
                     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

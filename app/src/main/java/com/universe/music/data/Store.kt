@@ -13,7 +13,14 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Playlist(val id: String, val name: String, val folderId: String?, val tracks: List<Track>)
+data class Playlist(
+    val id: String,
+    val name: String,
+    val folderId: String?,
+    val tracks: List<Track>,
+    /** Kode salinan online; null kalau belum pernah dibagikan. */
+    val shareCode: String? = null,
+)
 
 data class Folder(val id: String, val name: String)
 
@@ -102,6 +109,7 @@ object Store {
                     it.getString("name"),
                     it.optString("folderId").ifEmpty { null },
                     it.getJSONArray("tracks").toTracks(),
+                    it.optString("shareCode").ifEmpty { null },
                 )
             },
         )
@@ -164,6 +172,16 @@ object Store {
         savePlaylists()
     }
 
+    fun setShareCode(id: String, code: String?) = edit(id) { it.copy(shareCode = code) }
+
+    /** Menyalin playlist teman ke koleksi sendiri. */
+    fun importPlaylist(name: String, tracks: List<Track>): Playlist {
+        val playlist = Playlist(UUID.randomUUID().toString(), name, null, tracks)
+        playlists.add(0, playlist)
+        savePlaylists()
+        return playlist
+    }
+
     fun renamePlaylist(id: String, name: String) = edit(id) { it.copy(name = name) }
 
     fun movePlaylist(id: String, folderId: String?) = edit(id) { it.copy(folderId = folderId) }
@@ -197,6 +215,7 @@ object Store {
                     .put("name", it.name)
                     .put("folderId", it.folderId.orEmpty())
                     .put("tracks", it.tracks.toJson())
+                    .put("shareCode", it.shareCode.orEmpty())
             },
         ),
     )

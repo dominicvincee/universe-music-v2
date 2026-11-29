@@ -14,6 +14,10 @@
 - Geser lagu ke kanan untuk menambahkannya ke antrean
 - Profil lokal dan pengaturan (autoplay, lewati hening, kualitas audio, sesi pribadi, cache)
 
+## Login dan playlist bersama
+
+Butuh project Firebase gratis; lihat [docs/FIREBASE.md](docs/FIREBASE.md).
+
 ## Build
 
 GitHub: tab **Actions** → **Build APK** → unduh artifact `universe-music-debug`.

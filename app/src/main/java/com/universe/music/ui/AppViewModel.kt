@@ -1,5 +1,8 @@
 package com.universe.music.ui
 
+import com.universe.music.data.Cloud
+import com.universe.music.data.CloudException
+import com.universe.music.data.SharedPlaylist
 import android.app.Application
 import android.content.ComponentName
 import androidx.compose.runtime.getValue
@@ -35,6 +38,8 @@ sealed interface Page {
     data object Settings : Page
     data object Profile : Page
     data object History : Page
+    data object Login : Page
+    data class Shared(val code: String) : Page
     data class FolderPage(val id: String) : Page
     data class Results(val title: String, val query: String) : Page
 }
@@ -49,6 +54,8 @@ sealed interface Sheet {
     data object Timer : Sheet
     data object Speed : Sheet
 }
+
+data class SharedState(val playlist: SharedPlaylist? = null, val loading: Boolean = false, val error: String? = null)
 
 data class Loadable(val tracks: List<Track> = emptyList(), val loading: Boolean = false, val error: String? = null)
 
@@ -217,6 +224,122 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             play(tracks)
         }
         playerOpen = true
+    }
+
+    var busy by mutableStateOf(false)
+        private set
+    var shared by mutableStateOf<SharedState>(SharedState())
+        private set
+    private var sharedJob: Job? = null
+
+    private fun online(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudException) {
+                message = e.message
+            } catch (e: Exception) {
+                message = "Something went wrong"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun signIn(email: String, password: String) = online {
+        Cloud.signIn(email.trim(), password)
+        leaveLogin()
+        message = "Signed in"
+    }
+
+    fun signUp(name: String, email: String, password: String) = online {
+        Cloud.signUp(name.trim(), email.trim(), password)
+        leaveLogin()
+        message = "Account created"
+    }
+
+    fun resetPassword(email: String) = online {
+        Cloud.resetPassword(email.trim())
+        message = "If that email is registered, a reset link is on its way"
+    }
+
+    private fun leaveLogin() {
+        pages.remove(Page.Login)
+    }
+
+    /** Unggah playlist lalu serahkan kodenya ke [onReady] untuk dibagikan. */
+    fun sharePlaylist(id: String, onReady: (name: String, code: String) -> Unit) {
+        if (Cloud.account == null) {
+            message = "Sign in to share playlists"
+            open(Page.Login)
+            return
+        }
+        online {
+            val playlist = Store.playlists.firstOrNull { it.id == id } ?: return@online
+            // Kode lama dipakai lagi supaya teman melihat versi terbaru.
+            val code = playlist.shareCode ?: Cloud.newShareCode()
+            Cloud.publish(code, playlist)
+            Store.setShareCode(id, code)
+            onReady(playlist.name, code)
+        }
+    }
+
+    fun stopSharing(id: String) = online {
+        val code = Store.playlists.firstOrNull { it.id == id }?.shareCode ?: return@online
+        Cloud.unpublish(code)
+        Store.setShareCode(id, null)
+        message = "Sharing turned off"
+    }
+
+    /** Playlist yang sedang dibagikan dihapus juga dari server dulu. */
+    fun deletePlaylist(id: String) {
+        val code = Store.playlists.firstOrNull { it.id == id }?.shareCode
+        if (code == null) {
+            back()
+            Store.deletePlaylist(id)
+        } else if (Cloud.account == null) {
+            message = "Sign in to delete a shared playlist"
+        } else {
+            online {
+                Cloud.unpublish(code)
+                pages.remove(Page.PlaylistPage(id))
+                Store.deletePlaylist(id)
+            }
+        }
+    }
+
+    fun openShared(input: String) {
+        // Menerima kode saja atau seluruh pesan yang dibagikan.
+        val text = input.trim().uppercase()
+        val code = Regex("\\b[A-Z0-9]{12}\\b").findAll(text).lastOrNull()?.value
+        if (code == null) {
+            message = "That code isn't valid"
+        } else if (Cloud.account == null) {
+            message = "Sign in to open a friend's playlist"
+            open(Page.Login)
+        } else {
+            open(Page.Shared(code))
+        }
+    }
+
+    fun loadShared(code: String) {
+        sharedJob?.cancel()
+        shared = SharedState(loading = true)
+        sharedJob = viewModelScope.launch {
+            shared = try {
+                SharedState(playlist = Cloud.fetch(code))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudException) {
+                SharedState(error = e.message)
+            } catch (e: Exception) {
+                SharedState(error = "Couldn't open this playlist")
+            }
+        }
     }
 
     fun toggleLike(track: Track) {

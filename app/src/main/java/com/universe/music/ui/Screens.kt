@@ -1,5 +1,9 @@
 package com.universe.music.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -160,7 +164,6 @@ fun HomeScreen(vm: AppViewModel) {
 
 @Composable
 private fun Banner(vm: AppViewModel, greeting: String) {
-    val featured = vm.shelves[HOME_SHELVES[0].second]?.tracks?.firstOrNull()
     val shape = RoundedCornerShape(18.dp)
     Box(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(204.dp).clip(shape)
@@ -174,18 +177,15 @@ private fun Banner(vm: AppViewModel, greeting: String) {
             contentScale = ContentScale.FillHeight,
         )
         Column(Modifier.fillMaxHeight().fillMaxWidth(.6f).padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text(
-                    "$greeting,\n${Store.name.ifBlank { "Listener" }}! ✨",
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text("Let's listen to something amazing today!", fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
-            }
-            PlayCircle(50.dp, enabled = featured != null) { featured?.let { vm.startRadio(it) } }
+            Text(
+                "$greeting,\n${Store.name.ifBlank { "Listener" }}! ✨",
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            NowPlayingTicker(vm, Modifier.fillMaxWidth().height(76.dp))
         }
     }
 }
@@ -310,7 +310,9 @@ fun SearchScreen(vm: AppViewModel) {
 @Composable
 private fun Mascot() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.art_mascot), null, Modifier.weight(1f), contentScale = ContentScale.FillWidth)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.art_mascot), null, Modifier.widthIn(max = 180.dp).fillMaxWidth(), contentScale = ContentScale.FillWidth)
+        }
         Text(
             "Find your\nfavorite music! 💜",
             fontSize = 14.sp,
@@ -368,6 +370,8 @@ private fun Honeycomb(vm: AppViewModel, genres: List<Pair<String, String>>) {
 @Composable
 fun LibraryScreen(vm: AppViewModel) {
     var section by rememberSaveable { mutableStateOf(0) }
+    var joining by rememberSaveable { mutableStateOf(false) }
+    if (joining) NameDialog("Enter share code", "", "Open", { joining = false }) { vm.openShared(it) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             ScreenTitle("Library") {
@@ -390,6 +394,7 @@ fun LibraryScreen(vm: AppViewModel) {
             }
             1 -> {
                 item { MenuRow(Icons.Filled.Favorite, "Liked Songs", "${Store.liked.size} songs", Pink) { vm.open(Page.Liked) } }
+                item { MenuRow(Icons.Filled.Group, "Open a friend's playlist", "Enter a share code") { joining = true } }
                 playlistRows(vm, null)
                 if (Store.playlists.isEmpty()) item { Hint("Tap + to create a playlist or folder.") }
             }
@@ -483,6 +488,8 @@ fun PageScreen(vm: AppViewModel, page: Page) {
         }
         Page.History -> TrackPage(vm, "Recently Played", Store.recent.toList(), "No history yet.")
         Page.Settings -> SettingsScreen(vm)
+        Page.Login -> LoginScreen(vm)
+        is Page.Shared -> SharedScreen(vm, page.code)
         Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {
             LaunchedEffect(page.query) { vm.loadShelf(page.query, retry = true) }
@@ -537,13 +544,26 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             TopBar(vm, playlist.name) {
+                IconButton({ vm.sharePlaylist(id) { name, code -> sharePlaylistText(context, name, code) } }, enabled = !vm.busy) {
+                    Icon(Icons.Filled.Share, "Share playlist")
+                }
                 IconButton({ renaming = true }) { Icon(Icons.Filled.Edit, "Rename") }
                 IconButton({ moving = true }) { Icon(Icons.Filled.Folder, "Move to folder") }
                 IconButton({ deleting = true }) { Icon(Icons.Filled.Delete, "Delete playlist") }
+            }
+            playlist.shareCode?.let { code ->
+                Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Share code: $code", color = Teal)
+                        Text("Tap share again to send your latest changes.", color = Dim, fontSize = 12.sp)
+                    }
+                    TextButton({ vm.stopSharing(id) }, enabled = !vm.busy) { Text("Stop") }
+                }
             }
             PlayButtons(vm, playlist.tracks)
             if (playlist.tracks.isEmpty()) Hint("This playlist is empty. Open a song's menu (⋮) and choose Add to playlist.")
@@ -589,8 +609,8 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
             text = { Text(playlist.name) },
             confirmButton = {
                 TextButton({
-                    vm.back()
-                    Store.deletePlaylist(id)
+                    deleting = false
+                    vm.deletePlaylist(id)
                 }) { Text("Delete", color = Pink) }
             },
             dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } },

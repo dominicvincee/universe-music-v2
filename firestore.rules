@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Playlist bersifat "tidak terdaftar": bisa dibuka siapa pun yang login dan tahu kodenya,
+    // tapi tidak bisa didaftar, dan hanya pemiliknya yang bisa mengubah.
+    match /sharedPlaylists/{code} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null && valid()
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null && valid()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['ownerId', 'ownerName', 'name', 'tracks'])
+          && d.ownerName is string && d.ownerName.size() <= 80
+          && d.name is string && d.name.size() <= 120
+          && d.tracks is string && d.tracks.size() <= 200000;
+      }
+    }
+  }
+}
