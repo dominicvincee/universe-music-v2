@@ -1,5 +1,6 @@
 package com.universe.music.ui
 
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import com.universe.music.data.Cloud
@@ -237,6 +238,7 @@ fun SettingsScreen(vm: AppViewModel, showBack: Boolean = true) {
             }
 
             Group("Privacy & storage") {
+                MenuRow(Icons.Filled.Download, "Download Music") { vm.open(Page.Download) }
                 Toggle("Private session", "Don't save play and search history", Store.privateSession) { Store.privateSession = it }
                 MenuRow(Icons.Filled.Delete, "Clear play history") {
                     Store.clearRecent()

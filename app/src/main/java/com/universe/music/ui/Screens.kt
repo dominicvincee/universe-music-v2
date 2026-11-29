@@ -489,6 +489,7 @@ fun PageScreen(vm: AppViewModel, page: Page) {
         Page.History -> TrackPage(vm, "Recently Played", Store.recent.toList(), "No history yet.")
         Page.Settings -> SettingsScreen(vm)
         Page.Login -> LoginScreen(vm)
+        Page.Download -> DownloadScreen(vm)
         is Page.Shared -> SharedScreen(vm, page.code)
         Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {

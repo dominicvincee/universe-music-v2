@@ -39,6 +39,7 @@ sealed interface Page {
     data object Profile : Page
     data object History : Page
     data object Login : Page
+    data object Download : Page
     data class Shared(val code: String) : Page
     data class FolderPage(val id: String) : Page
     data class Results(val title: String, val query: String) : Page
