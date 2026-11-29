@@ -36,6 +36,9 @@ dependencies {
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
 
+    // Download Music: pure-Java LAME encoder for genuine MP3 conversion
+    implementation("de.sciss:jump3r:1.0.5")
+
     implementation("io.ktor:ktor-client-okhttp:3.6.1")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
