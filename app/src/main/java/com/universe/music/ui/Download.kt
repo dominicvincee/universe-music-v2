@@ -246,8 +246,24 @@ fun DownloadScreen(vm: AppViewModel) {
                 placeholder = { Text("Search music to download", color = Dim) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Close, "Clear")
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, "Clear")
+                        }
+                        IconButton(
+                            onClick = { searchMusic() },
+                            enabled = query.isNotBlank() && !searching,
+                        ) {
+                            if (searching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.height(18.dp),
+                                    color = Teal,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(Icons.Filled.Search, "Search music", tint = Teal)
+                            }
+                        }
                     }
                 },
                 singleLine = true,
@@ -262,17 +278,6 @@ fun DownloadScreen(vm: AppViewModel) {
                 keyboardActions = KeyboardActions(onSearch = { searchMusic() }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
-            Button(
-                onClick = { searchMusic() },
-                enabled = query.isNotBlank() && !searching,
-                colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            ) {
-                if (searching) CircularProgressIndicator(Modifier.height(18.dp), color = Color.White, strokeWidth = 2.dp)
-                else Icon(Icons.Filled.Search, null)
-                Spacer(Modifier.weight(0.01f))
-                Text(if (searching) "Searching…" else "Search music")
-            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
