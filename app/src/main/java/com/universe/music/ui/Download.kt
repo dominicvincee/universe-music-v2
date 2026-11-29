@@ -71,10 +71,10 @@ private data class SavedMusicDownload(
     val title: String,
     val creator: String,
     val fileName: String,
-    var status: Int = DownloadManager.STATUS_PENDING,
-    var downloaded: Long = 0L,
-    var total: Long = -1L,
-    var reason: Int = 0,
+    val status: Int = DownloadManager.STATUS_PENDING,
+    val downloaded: Long = 0L,
+    val total: Long = -1L,
+    val reason: Int = 0,
 )
 
 private object ArchiveDownloadSource {
@@ -202,23 +202,25 @@ fun DownloadScreen(vm: AppViewModel) {
 
     fun refreshDownloads() {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        downloads.forEach { item ->
+        downloads.indices.forEach { index ->
+            val item = downloads[index]
             var cursor: Cursor? = null
-            try {
+            val updated = try {
                 cursor = manager.query(DownloadManager.Query().setFilterById(item.id))
                 if (cursor != null && cursor.moveToFirst()) {
-                    item.status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                    item.downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                    item.total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    item.reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                } else {
-                    item.status = DownloadManager.STATUS_FAILED
-                }
+                    item.copy(
+                        status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
+                        downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                        total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                        reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)),
+                    )
+                } else item.copy(status = DownloadManager.STATUS_FAILED)
             } catch (_: Exception) {
-                item.status = DownloadManager.STATUS_FAILED
+                item.copy(status = DownloadManager.STATUS_FAILED)
             } finally {
                 cursor?.close()
             }
+            if (updated != item) downloads[index] = updated
         }
     }
 
