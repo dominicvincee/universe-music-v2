@@ -1,5 +1,6 @@
 package com.universe.music.ui
 
+import com.universe.music.data.LocalMusic
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,7 +69,11 @@ import kotlinx.coroutines.delay
 fun share(context: Context, track: Track) {
     val intent = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, "${track.title} - ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
+        .putExtra(
+            Intent.EXTRA_TEXT,
+            "${track.title} - ${track.artist}" +
+                if (LocalMusic.isLocal(track.id)) "" else "\nhttps://music.youtube.com/watch?v=${track.id}",
+        )
     context.startActivity(Intent.createChooser(intent, "Share song"))
 }
 
@@ -182,7 +187,9 @@ private fun TrackMenu(vm: AppViewModel, track: Track) {
             tint = Pink,
         ) { done { vm.toggleLike(track) } }
         MenuRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") { vm.sheet = Sheet.AddToPlaylist(track) }
-        MenuRow(Icons.Filled.Radio, "Start song radio") { done { vm.startRadio(track) } }
+        if (!LocalMusic.isLocal(track.id)) {
+            MenuRow(Icons.Filled.Radio, "Start song radio") { done { vm.startRadio(track) } }
+        }
         MenuRow(Icons.Filled.Person, "View artist") {
             done {
                 vm.playerOpen = false

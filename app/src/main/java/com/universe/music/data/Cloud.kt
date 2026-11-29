@@ -83,7 +83,7 @@ object Cloud {
     suspend fun publish(code: String, playlist: Playlist) {
         val user = account ?: throw CloudException("Sign in first")
         val tracks = JSONArray(
-            playlist.tracks.map {
+            playlist.tracks.filterNot { LocalMusic.isLocal(it.id) }.map {
                 JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)
                     .put("thumb", it.thumbnailUrl.orEmpty())
             },

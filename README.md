@@ -18,6 +18,10 @@
 
 Butuh project Firebase gratis; lihat [docs/FIREBASE.md](docs/FIREBASE.md).
 
+## Offline Mode
+
+Library → Playlists → Offline Mode memutar file `.mp3`/`.m4a` di `Music/UNIVERSE MUSIC`.
+
 ## Build
 
 GitHub: tab **Actions** → **Build APK** → unduh artifact `universe-music-debug`.

@@ -394,6 +394,7 @@ fun LibraryScreen(vm: AppViewModel) {
             }
             1 -> {
                 item { MenuRow(Icons.Filled.Favorite, "Liked Songs", "${Store.liked.size} songs", Pink) { vm.open(Page.Liked) } }
+                item { MenuRow(Icons.Filled.Folder, "Offline Mode", "Music/UNIVERSE MUSIC") { vm.open(Page.Offline) } }
                 item { MenuRow(Icons.Filled.Group, "Open a friend's playlist", "Enter a share code") { joining = true } }
                 playlistRows(vm, null)
                 if (Store.playlists.isEmpty()) item { Hint("Tap + to create a playlist or folder.") }
@@ -490,6 +491,7 @@ fun PageScreen(vm: AppViewModel, page: Page) {
         Page.Settings -> SettingsScreen(vm)
         Page.Login -> LoginScreen(vm)
         Page.Download -> DownloadScreen(vm)
+        Page.Offline -> OfflineScreen(vm)
         is Page.Shared -> SharedScreen(vm, page.code)
         Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {

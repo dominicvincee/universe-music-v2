@@ -1,5 +1,6 @@
 package com.universe.music.ui
 
+import com.universe.music.data.LocalMusic
 import com.universe.music.data.Cloud
 import com.universe.music.data.CloudException
 import com.universe.music.data.SharedPlaylist
@@ -40,6 +41,7 @@ sealed interface Page {
     data object History : Page
     data object Login : Page
     data object Download : Page
+    data object Offline : Page
     data class Shared(val code: String) : Page
     data class FolderPage(val id: String) : Page
     data class Results(val title: String, val query: String) : Page
@@ -339,6 +341,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 SharedState(error = e.message)
             } catch (e: Exception) {
                 SharedState(error = "Couldn't open this playlist")
+            }
+        }
+    }
+
+    var local by mutableStateOf(Loadable())
+        private set
+    private var localJob: Job? = null
+
+    fun loadLocal() {
+        localJob?.cancel()
+        local = local.copy(loading = true, error = null)
+        localJob = viewModelScope.launch {
+            local = try {
+                val tracks = LocalMusic.load(getApplication())
+                Loadable(tracks, error = if (tracks.isEmpty()) "Put .mp3 or .m4a files in Music/UNIVERSE MUSIC, then tap rescan." else null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Loadable(error = "Couldn't read your music folder")
             }
         }
     }

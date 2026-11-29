@@ -1,5 +1,7 @@
 package com.universe.music.player
 
+import androidx.media3.datasource.DefaultDataSource
+import com.universe.music.data.LocalMusic
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
@@ -42,8 +44,12 @@ class PlayerService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         // URI "um://track/<id>" diubah jadi URL stream asli saat mau diputar (thread loader).
-        val dataSource = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
+        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, DefaultHttpDataSource.Factory())) resolver@{ spec ->
             val id = spec.uri.lastPathSegment ?: throw IOException("ID lagu kosong")
+            // File lokal langsung dibuka dari HP, tanpa sumber online.
+            if (LocalMusic.isLocal(id)) {
+                return@resolver spec.buildUpon().setUri(LocalMusic.uri(id)).build()
+            }
             val stream = try {
                 runBlocking { source.resolve(id) }
             } catch (e: Exception) {
@@ -78,7 +84,7 @@ class PlayerService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
-                if (source.reportPlaybackFailure(id)) player.prepare()
+                if (!LocalMusic.isLocal(id) && source.reportPlaybackFailure(id)) player.prepare()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -126,6 +132,8 @@ class PlayerService : MediaSessionService() {
         if (!Store.autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
         if (player.mediaItemCount == 0 || player.currentMediaItemIndex < player.mediaItemCount - 1) return
         val seed = player.currentMediaItem?.toTrack() ?: return
+        // Daftar lagu lokal tidak disambung dengan lagu online.
+        if (LocalMusic.isLocal(seed.id)) return
         autoplayJob = scope.launch {
             try {
                 val queued = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }.toSet()
