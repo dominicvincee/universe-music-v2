@@ -126,11 +126,11 @@ private object MusicDownloadStore {
             stream.headers.forEach { (name, value) -> header(name, value) }
         }.build()
         val input = File.createTempFile("universe-audio-", ".source", context.cacheDir)
-        val converted = File(context.cacheDir, "universe-audio-§{System.nanoTime()}.mp3")
+        val converted = File(context.cacheDir, "universe-audio-${System.nanoTime()}.mp3")
         try {
             var mime = ""
             http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("Audio server returned HTTP §{response.code}")
+                if (!response.isSuccessful) error("Audio server returned HTTP ${response.code}")
                 mime = response.header("Content-Type").orEmpty().substringBefore(';').lowercase(Locale.ROOT)
                 val body = response.body ?: error("Audio stream is empty")
                 body.byteStream().use { source ->
@@ -175,7 +175,7 @@ private object MusicDownloadStore {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Audio.Media.MIME_TYPE, mime)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "§{Environment.DIRECTORY_MUSIC}/UNIVERSE MUSIC")
+            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/UNIVERSE MUSIC")
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
@@ -303,7 +303,7 @@ fun DownloadScreen(vm: AppViewModel) {
                                 scope.launch {
                                     try {
                                         MusicDownloadStore.download(context, track, selectedFormat)
-                                        val fileName = "§{safeDisplayName(track.title)}.$selectedFormat"
+                                        val fileName = "${safeDisplayName(track.title)}.$selectedFormat"
                                         val saved = SavedMusicDownload(System.currentTimeMillis(), track.title, track.artist, fileName)
                                         downloads.add(0, saved)
                                         MusicDownloadStore.save(context, downloads)
@@ -318,7 +318,7 @@ fun DownloadScreen(vm: AppViewModel) {
                             enabled = downloadingId == null,
                             colors = ButtonDefaults.buttonColors(containerColor = Violet),
                         ) {
-                            Text(if (downloadingId == track.id) "Downloading / converting…" else "Download §{selectedFormat.uppercase()}")
+                            Text(if (downloadingId == track.id) "Downloading / converting…" else "Download ${selectedFormat.uppercase()}")
                         }
                     }
                 }
