@@ -43,7 +43,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
     // Firebase Authentication + Firestore (per-account Recap with offline cache)
-    implementation(platform("com.google.firebase:firebase-bom:34.6.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.0.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 
