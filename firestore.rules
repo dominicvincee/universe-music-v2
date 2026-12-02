@@ -21,5 +21,10 @@ service cloud.firestore {
           && d.tracks is string && d.tracks.size() <= 200000;
       }
     }
+
+    // Riwayat Recap hanya dapat dibaca/ditulis pemilik akun terkait.
+    match /users/{uid}/listens/{listenId} {
+      allow read, create, update, delete: if request.auth != null && request.auth.uid == uid;
+    }
   }
 }
