@@ -421,40 +421,56 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Image(
             painterResource(R.drawable.art_splash), null,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 160.dp).fillMaxWidth().height(300.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp).fillMaxWidth().height(390.dp),
             contentScale = ContentScale.Crop,
             alignment = Alignment.BottomCenter,
         )
         Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 160.dp).fillMaxWidth().height(300.dp)
-                .background(Brush.verticalGradient(listOf(Color(0xFF0E0535), Color.Transparent))),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(500.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA17064B), Color(0xFF070316)))),
         )
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 120.dp)) {
+        Image(
+            painterResource(R.drawable.art_mascot), null,
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 112.dp).size(if (yearly) 238.dp else 210.dp),
+            contentScale = ContentScale.Fit,
+        )
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 26.dp, end = 24.dp, top = 116.dp)) {
+            Logo()
+            Spacer(Modifier.height(24.dp))
             Text(
-                if (yearly) "Your\nYearly\nWrapped" else "Your\nMonthly\nRecap",
-                style = TextStyle(brush = TitleBrush, fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold),
+                "Your",
+                style = TextStyle(brush = TitleBrush, fontSize = 30.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold),
+            )
+            Text(
+                if (yearly) "Yearly\nWrapped" else "Monthly\nRecap",
+                style = TextStyle(brush = TitleBrush, fontSize = 44.sp, lineHeight = 45.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                modifier = Modifier.widthIn(max = 270.dp),
             )
             Text(
                 RecapText.periodName(r),
-                fontSize = if (yearly) 28.sp else 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
+                fontSize = if (yearly) 26.sp else 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = Teal,
+                modifier = Modifier.padding(top = 6.dp),
             )
             Text(
                 if (yearly) "Satu tahun, ribuan cerita, dan jutaan nada yang menemanimu."
                 else "Satu bulan penuh musik, dan kamu menjadikannya lebih istimewa.",
                 color = Lavender,
-                fontSize = 15.sp,
-                modifier = Modifier.padding(top = 12.dp).widthIn(max = 260.dp),
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 12.dp).widthIn(max = 230.dp),
             )
-            if (sample) Text("Data contoh, bukan riwayat dengarmu", color = Teal, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            if (sample) Text("DATA CONTOH", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconButton(onStart, Modifier.size(64.dp).clip(CircleShape).background(Lavender)) {
+            IconButton(onStart, Modifier.size(62.dp).clip(CircleShape).background(Lavender)) {
                 Icon(Icons.Filled.PlayArrow, "Mulai", tint = Night, modifier = Modifier.size(36.dp))
             }
-            Text("Geser untuk memulai", fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+            Text("Geser untuk memulai", fontSize = 13.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
             Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White)
         }
     }
@@ -690,64 +706,71 @@ private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit
     val yearly = r.kind == RecapKind.Yearly
     val minutes = r.totalMs / 60_000
     val days = r.totalMs / 86_400_000
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth()) {
-            Column {
-                Logo(Modifier.align(Alignment.Start))
-                Text("Your", fontSize = 28.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, color = Lavender, modifier = Modifier.padding(top = 6.dp))
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(172.dp)) {
+            Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.64f)) {
+                Logo(Modifier.padding(bottom = 8.dp))
+                Text("Your", fontSize = 27.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, color = Lavender)
                 Text(
                     if (yearly) "Yearly\nWrapped" else "Monthly\nRecap",
-                    style = TextStyle(brush = TitleBrush, fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                    style = TextStyle(brush = TitleBrush, fontSize = 35.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
                 )
-                Text(RecapText.periodName(r), fontSize = 22.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, color = Teal)
+                Text(RecapText.periodName(r), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Teal, modifier = Modifier.padding(top = 3.dp))
                 if (sample) Text("DATA CONTOH", fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
             }
             Image(
                 painterResource(R.drawable.art_mascot), null,
-                Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(124.dp).clip(Hexagon).border(2.dp, Glow, Hexagon),
-                contentScale = ContentScale.Crop,
+                Modifier.align(Alignment.CenterEnd).size(174.dp),
+                contentScale = ContentScale.Fit,
             )
         }
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xB30D0838)).border(NeonBorder, RoundedCornerShape(20.dp)).padding(16.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xD91B0D5A), Color(0xF507041D))))
+                .border(1.5.dp, Brush.horizontalGradient(listOf(Teal, Violet, Pink)), RoundedCornerShape(22.dp))
+                .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Kau telah memutar lagu lebih dari", fontSize = 14.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Filled.Timer, null, tint = Teal, modifier = Modifier.size(34.dp))
+                Text("Kau telah memutar lagu lebih dari", fontSize = 13.sp, color = Lavender, textAlign = TextAlign.Center)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Icon(Icons.Filled.Timer, null, tint = Teal, modifier = Modifier.size(30.dp))
                     Text(
                         RecapText.grouped(r.totalMs / 1000),
-                        style = TextStyle(brush = NumberBrush, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                        style = TextStyle(brush = NumberBrush, fontSize = 37.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                        modifier = Modifier.padding(start = 6.dp),
                     )
                 }
-                Text(if (yearly) "detik dalam setahun!" else "detik dalam sebulan!", fontSize = 15.sp)
+                Text(if (yearly) "detik dalam setahun!" else "detik dalam sebulan!", fontSize = 14.sp, color = Color.White)
             }
         }
         Glass(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC94D), modifier = Modifier.size(30.dp))
+                Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC94D), modifier = Modifier.size(28.dp))
                 Text(
                     "Itu setara dengan sekitar ${RecapText.grouped(minutes)} menit" +
                         (if (days >= 1) ", atau lebih dari $days hari non-stop" else "") + " mendengarkan musik!",
-                    fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp),
+                    fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 9.dp),
                 )
             }
         }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glass(Modifier.weight(1f).fillMaxHeight()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Headphones, null, tint = Violet, modifier = Modifier.size(28.dp))
-                        Text("Total Waktu\nMendengarkan", fontSize = 12.sp, lineHeight = 14.sp, modifier = Modifier.padding(start = 6.dp))
+                        Icon(Icons.Filled.Headphones, null, tint = Violet, modifier = Modifier.size(25.dp))
+                        Text("Total Waktu\nMendengarkan", fontSize = 11.sp, lineHeight = 13.sp, modifier = Modifier.padding(start = 5.dp))
                     }
-                    Text(RecapText.duration(r.totalMs, lines = true), fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
+                    Text(RecapText.duration(r.totalMs, lines = true), fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 7.dp))
                     Spacer(Modifier.weight(1f))
                     val max = r.weekdayMs.max().coerceAtLeast(1)
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
                         r.weekdayMs.forEach {
                             Box(
-                                Modifier.width(9.dp).height((6 + 30f * it / max).dp).clip(RoundedCornerShape(2.dp))
-                                    .background(Brush.verticalGradient(listOf(Teal, Violet))),
+                                Modifier.weight(1f).height((5 + 27f * it / max).dp).clip(RoundedCornerShape(3.dp))
+                                    .background(Brush.verticalGradient(listOf(Teal, Violet, Pink))),
                             )
                         }
                     }
@@ -756,20 +779,20 @@ private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit
             Glass(Modifier.weight(1.2f).fillMaxHeight()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.MusicNote, null, tint = Pink, modifier = Modifier.size(26.dp))
-                        Text("Top 5 Lagu", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                        Icon(Icons.Filled.MusicNote, null, tint = Pink, modifier = Modifier.size(24.dp))
+                        Text("Top 5 Lagu", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 5.dp))
                     }
                     r.tracks.take(3).forEachIndexed { i, t ->
-                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${i + 1}", fontSize = 13.sp, modifier = Modifier.width(16.dp))
-                            Artwork(t.track.thumbnailUrl, 28.dp)
-                            Column(Modifier.padding(start = 6.dp)) {
-                                Text(t.track.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(t.track.artist, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}", fontSize = 12.sp, modifier = Modifier.width(14.dp))
+                            Artwork(t.track.thumbnailUrl, 27.dp)
+                            Column(Modifier.weight(1f).padding(start = 5.dp)) {
+                                Text(t.track.title, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.track.artist, fontSize = 9.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    Text("Lihat Semua  \u2192", fontSize = 11.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp).clickable(onClick = onSeeAll))
+                    Text("Lihat Semua  →", fontSize = 10.sp, color = Lavender, modifier = Modifier.padding(top = 6.dp).clickable(onClick = onSeeAll))
                 }
             }
         }
