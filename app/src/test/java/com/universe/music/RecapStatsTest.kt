@@ -128,6 +128,6 @@ class RecapStatsTest {
         assertEquals("1.990.389", RecapText.grouped(1_990_389))
         assertEquals("3j", RecapText.short(3 * 60 * minute))
         assertEquals("45m", RecapText.short(45 * minute))
-        assertTrue(RecapText.equivalent(36 * 60 * minute).contains("1,5 hari"))
+        assertTrue(RecapText.equivalent(36 * 60 * minute).contains("1.5 hari"))
     }
 }

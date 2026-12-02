@@ -1,5 +1,12 @@
 package com.universe.music.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.ButtonDefaults
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -244,34 +251,71 @@ fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
     }
 }
 
+private enum class Slide { Cover, Total, Song, Songs, Artists, Weekday, Month, Summary, Thanks }
+
 @Composable
 private fun Story(vm: AppViewModel, r: RecapReport, sample: Boolean) {
     val yearly = r.kind == RecapKind.Yearly
-    val count = if (yearly) 8 else 7
-    val pager = rememberPagerState(pageCount = { count })
+    val order = remember(r) {
+        buildList {
+            add(Slide.Cover); add(Slide.Total); add(Slide.Song); add(Slide.Songs); add(Slide.Artists); add(Slide.Weekday)
+            if (yearly) add(Slide.Month)
+            add(Slide.Summary); add(Slide.Thanks)
+        }
+    }
+    val last = order.lastIndex
+    val pager = rememberPagerState(pageCount = { order.size })
     val scope = rememberCoroutineScope()
-    val last = count - 1
+    val context = LocalContext.current
+    val layer = rememberGraphicsLayer()
+    var busy by remember { mutableStateOf(false) }
     fun go(to: Int) {
         scope.launch { pager.animateScrollToPage(to) }
     }
 
+    // Kartu ringkasan direkam saat halaman Ringkasan tampil, lalu dipakai tombol Bagikan/Simpan.
+    fun capture(then: (Uri?) -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val uri = runCatching {
+                val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                saveToGallery(context, bitmap, "universe-${if (yearly) "wrapped-${r.year}" else "recap-${r.year}-${r.month}"}-${System.currentTimeMillis()}")
+            }.getOrNull()
+            busy = false
+            then(uri)
+        }
+    }
+    val onShare = {
+        capture { uri ->
+            shareRecap(context, r, uri)
+            if (uri == null) vm.message = "Gambar belum bisa dibuat, dibagikan sebagai teks"
+        }
+    }
+    val onSave = {
+        capture { uri ->
+            vm.message = if (uri != null) "Disimpan ke galeri (Pictures/UNIVERSE MUSIC)" else "Gagal menyimpan. Perlu Android 10 ke atas."
+        }
+    }
+
+    val plain = order[pager.currentPage] in setOf(Slide.Songs, Slide.Artists, Slide.Weekday, Slide.Month)
     Box(Modifier.fillMaxSize()) {
+        Crossfade(plain, label = "recap-bg") { Cosmos(seed = r.year * 13 + r.month, plain = it) }
         HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
-            // Urutan halaman: sampul, total, lagu #1, top lagu, top artis, hari, [bulan], penutup.
-            val body = if (yearly || index < 6) index else 7
-            when (body) {
-                0 -> CoverSlide(r, sample) { go(1) }
-                1 -> TotalSlide(r)
-                2 -> TopSongSlide(vm, r, sample)
-                3 -> TopSongsSlide(r)
-                4 -> TopArtistsSlide(r)
-                5 -> WeekdaySlide(r)
-                6 -> MonthSlide(r)
-                else -> ThanksSlide(vm, r, sample)
+            when (order[index]) {
+                Slide.Cover -> CoverSlide(r, sample) { go(1) }
+                Slide.Total -> TotalSlide(r)
+                Slide.Song -> TopSongSlide(vm, r, sample)
+                Slide.Songs -> TopSongsSlide(r)
+                Slide.Artists -> TopArtistsSlide(r)
+                Slide.Weekday -> WeekdaySlide(r)
+                Slide.Month -> MonthSlide(r)
+                Slide.Summary -> SummarySlide(r, sample, layer, busy, order.size, pager.currentPage, onShare) { go(order.indexOf(Slide.Songs)) }
+                Slide.Thanks -> ThanksSlide(r, busy, onShare, onSave)
             }
         }
         StoryChrome(vm, r, pager.currentPage, last, sample)
-        if (pager.currentPage in 1 until last) {
+        if (pager.currentPage in 1 until last && order[pager.currentPage] != Slide.Summary) {
             IconButton(
                 { go(pager.currentPage + 1) },
                 Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).size(48.dp)
@@ -315,12 +359,19 @@ private fun BoxScope.StoryChrome(vm: AppViewModel, r: RecapReport, page: Int, la
 }
 
 @Composable
-private fun Cosmos(seed: Int, modifier: Modifier = Modifier) {
+private fun Cosmos(seed: Int, modifier: Modifier = Modifier, plain: Boolean = false) {
     val stars = remember(seed) {
         val rnd = Random(seed)
         List(90) { Triple(rnd.nextFloat(), rnd.nextFloat(), rnd.nextFloat()) }
     }
     Canvas(modifier.fillMaxSize()) {
+        if (plain) {
+            // Halaman daftar: gelap polos dengan pendar ungu tipis di bawah.
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF03020C), Color(0xFF070520), Color(0xFF0E0838))))
+            val c = Offset(size.width * 0.5f, size.height * 1.02f)
+            drawCircle(Brush.radialGradient(listOf(Color(0x66612CFF), Color.Transparent), c, size.width * 0.9f), size.width * 0.9f, c)
+            return@Canvas
+        }
         drawRect(
             Brush.verticalGradient(listOf(Color(0xFF04010F), Color(0xFF0E0535), Color(0xFF260B66), Color(0xFF4F18B0))),
         )
@@ -360,8 +411,11 @@ private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit
 }
 
 @Composable
-private fun Heading(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
+private fun Heading(text: String, modifier: Modifier = Modifier, center: Boolean = false) {
+    Text(
+        text, modifier, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp,
+        textAlign = if (center) TextAlign.Center else TextAlign.Start,
+    )
 }
 
 @Composable
@@ -370,12 +424,12 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Image(
             painterResource(R.drawable.art_splash), null,
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 160.dp).fillMaxWidth().height(300.dp),
             contentScale = ContentScale.Crop,
             alignment = Alignment.BottomCenter,
         )
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp)
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 160.dp).fillMaxWidth().height(300.dp)
                 .background(Brush.verticalGradient(listOf(Color(0xFF0E0535), Color.Transparent))),
         )
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 120.dp)) {
@@ -383,7 +437,10 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
                 if (yearly) "Your\nYearly\nWrapped" else "Your\nMonthly\nRecap",
                 style = TextStyle(brush = TitleBrush, fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold),
             )
-            Text(RecapText.periodName(r), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text(
+                RecapText.periodName(r),
+                fontSize = if (yearly) 28.sp else 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp),
+            )
             Text(
                 if (yearly) "Satu tahun, ribuan cerita, dan jutaan nada yang menemanimu."
                 else "Satu bulan penuh musik, dan kamu menjadikannya lebih istimewa.",
@@ -392,42 +449,53 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
                 modifier = Modifier.padding(top = 12.dp).widthIn(max = 260.dp),
             )
             if (sample) Text("Data contoh, bukan riwayat dengarmu", color = Teal, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-            Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onStart, Modifier.size(56.dp).clip(CircleShape).background(Lavender)) {
-                    Icon(Icons.Filled.PlayArrow, "Mulai", tint = Night, modifier = Modifier.size(32.dp))
-                }
-                Text("Geser untuk memulai", fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconButton(onStart, Modifier.size(64.dp).clip(CircleShape).background(Lavender)) {
+                Icon(Icons.Filled.PlayArrow, "Mulai", tint = Night, modifier = Modifier.size(36.dp))
             }
+            Text("Geser untuk memulai", fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+            Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White)
         }
     }
 }
 
 @Composable
 private fun TotalSlide(r: RecapReport) = SlideBox {
-    Heading("Total Waktu\nMendengarkan", Modifier.fillMaxWidth())
+    val yearly = r.kind == RecapKind.Yearly
+    Heading("Total Waktu\nMendengarkan", Modifier.fillMaxWidth(), center = true)
     Spacer(Modifier.height(24.dp))
     Text(
         RecapText.duration(r.totalMs, lines = true),
-        style = TextStyle(fontSize = 52.sp, lineHeight = 56.sp, fontWeight = FontWeight.ExtraBold, color = Color.White),
+        style = TextStyle(fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.ExtraBold, color = Color.White),
     )
-    Text(RecapText.equivalent(r.totalMs), fontSize = 17.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
+    Text(RecapText.equivalent(r.totalMs), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
     Text(
         "Dari ${r.songCount} lagu berbeda di ${r.activeDays} hari.",
-        fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 8.dp),
+        fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 6.dp),
     )
     Spacer(Modifier.weight(1f))
+    Image(
+        painterResource(if (yearly) R.drawable.art_recap_astronaut else R.drawable.art_recap_headphones), null,
+        Modifier.align(Alignment.End).fillMaxWidth(0.78f).heightIn(max = 240.dp),
+        contentScale = ContentScale.Fit,
+    )
+    Spacer(Modifier.height(12.dp))
     val delta = RecapText.delta(r)
     if (delta != null) {
         val up = r.totalMs >= r.previousMs
-        Glass(Modifier.fillMaxWidth()) {
+        Glass(Modifier.fillMaxWidth(0.82f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     if (up) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
                     null, tint = if (up) Color(0xFF2EE6B8) else Pink, modifier = Modifier.size(36.dp),
                 )
                 Column(Modifier.padding(start = 12.dp)) {
-                    Text(delta.first, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(delta.second, color = Dim, fontSize = 14.sp)
+                    Text(delta.first, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(delta.second, color = Dim, fontSize = 13.sp)
                 }
             }
         }
@@ -559,128 +627,172 @@ private fun BarChart(values: List<Long>, labels: List<String>, highlight: Int, s
     }
 }
 
-/* ---------- Penutup + bagikan ---------- */
+/* ---------- Ringkasan + penutup ---------- */
 
 @Composable
-private fun ThanksSlide(vm: AppViewModel, r: RecapReport, sample: Boolean) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val layer = rememberGraphicsLayer()
-    val yearly = r.kind == RecapKind.Yearly
-    var busy by remember { mutableStateOf(false) }
-
-    fun capture(then: (Uri?) -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            val uri = runCatching {
-                val bitmap = layer.toImageBitmap().asAndroidBitmap()
-                saveToGallery(context, bitmap, "universe-${if (yearly) "wrapped-${r.year}" else "recap-${r.year}-${r.month}"}-${System.currentTimeMillis()}")
-            }.getOrNull()
-            busy = false
-            then(uri)
-        }
-    }
-
+private fun SummarySlide(
+    r: RecapReport, sample: Boolean, layer: GraphicsLayer, busy: Boolean,
+    count: Int, current: Int, onShare: () -> Unit, onSeeAll: () -> Unit,
+) {
+    val shape = RoundedCornerShape(26.dp)
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 76.dp, bottom = 12.dp)
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 64.dp, bottom = 8.dp)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            "Terima kasih\nsudah menjadi bagian\ndari perjalanan musik ini.",
-            textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp,
-        )
-        Spacer(Modifier.height(14.dp))
         Box(
-            Modifier.padding(horizontal = 24.dp).widthIn(max = 340.dp).fillMaxWidth().aspectRatio(0.8f)
-                .clip(RoundedCornerShape(24.dp))
+            Modifier.padding(horizontal = 16.dp).widthIn(max = 380.dp).fillMaxWidth()
                 .drawWithContent {
                     layer.record { this@drawWithContent.drawContent() }
                     drawLayer(layer)
-                },
-        ) { ShareCard(r, sample) }
-        Text(
-            if (yearly) "See you next year!" else "See you next month!",
-            style = TextStyle(fontFamily = FontFamily.Cursive, fontStyle = FontStyle.Italic, fontSize = 30.sp, color = Lavender),
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        Button(
-            {
-                capture { uri ->
-                    shareRecap(context, r, uri)
-                    if (uri == null) vm.message = "Gambar belum bisa dibuat, dibagikan sebagai teks"
                 }
-            },
+                .clip(shape).border(NeonBorder, shape),
+        ) {
+            Cosmos(seed = r.year * 7 + r.month, modifier = Modifier.matchParentSize())
+            SummaryContent(r, sample, onSeeAll)
+        }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(count) {
+                Box(Modifier.size(if (it == current) 8.dp else 6.dp).clip(CircleShape).background(if (it == current) Color.White else Color(0x66FFFFFF)))
+            }
+        }
+        Button(
+            onShare,
             enabled = !busy,
             shape = CircleShape,
-            modifier = Modifier.padding(top = 10.dp).widthIn(min = 240.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Night),
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth(0.7f).height(48.dp),
         ) {
             Icon(Icons.Filled.Share, null)
-            Text("  Bagikan Recap")
+            Text("  Bagikan Recap", fontWeight = FontWeight.Bold)
         }
-        TextButton({
-            capture { uri -> vm.message = if (uri != null) "Disimpan ke galeri (Pictures/UNIVERSE MUSIC)" else "Gagal menyimpan. Perlu Android 10 ke atas." }
-        }, enabled = !busy) { Text("Simpan ke Galeri", color = Lavender) }
+        Text("Geser untuk melihat detail lainnya", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White)
     }
 }
 
-/** Kartu ringkasan yang ikut tersimpan sebagai gambar. */
 @Composable
-private fun ShareCard(r: RecapReport, sample: Boolean) {
+private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit) {
     val yearly = r.kind == RecapKind.Yearly
-    Box(Modifier.fillMaxSize().background(Night)) {
-        Cosmos(seed = r.year * 7 + r.month)
-        Image(
-            painterResource(R.drawable.art_mascot), null,
-            Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 14.dp).size(104.dp).clip(Hexagon).border(2.dp, Glow, Hexagon),
-            contentScale = ContentScale.Crop,
-        )
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
-            Logo(Modifier.align(Alignment.Start))
-            Text(
-                if (yearly) "Your Yearly\nWrapped ${r.year}" else "Your Monthly\nRecap",
-                style = TextStyle(brush = TitleBrush, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
-                modifier = Modifier.padding(top = 8.dp),
+    val minutes = r.totalMs / 60_000
+    val days = r.totalMs / 86_400_000
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column {
+                Logo(Modifier.align(Alignment.Start))
+                Text("Your", fontSize = 28.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, color = Lavender, modifier = Modifier.padding(top = 6.dp))
+                Text(
+                    if (yearly) "Yearly\nWrapped" else "Monthly\nRecap",
+                    style = TextStyle(brush = TitleBrush, fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                )
+                Text(RecapText.periodName(r), fontSize = 22.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold, color = Teal)
+                if (sample) Text("DATA CONTOH", fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
+            }
+            Image(
+                painterResource(R.drawable.art_mascot), null,
+                Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(124.dp).clip(Hexagon).border(2.dp, Glow, Hexagon),
+                contentScale = ContentScale.Crop,
             )
-            if (!yearly) Text(RecapText.periodName(r), fontSize = 14.sp, color = Lavender)
-            if (sample) Text("DATA CONTOH", fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Glass(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Kau telah memutar lagu lebih dari", fontSize = 12.sp)
+        }
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xB30D0838)).border(NeonBorder, RoundedCornerShape(20.dp)).padding(16.dp),
+        ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Kau telah memutar lagu lebih dari", fontSize = 14.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.Timer, null, tint = Teal, modifier = Modifier.size(34.dp))
                     Text(
                         RecapText.grouped(r.totalMs / 1000),
-                        style = TextStyle(brush = NumberBrush, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold),
+                        style = TextStyle(brush = NumberBrush, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
                     )
-                    Text(if (yearly) "detik dalam setahun!" else "detik dalam sebulan!", fontSize = 12.sp)
                 }
+                Text(if (yearly) "detik dalam setahun!" else "detik dalam sebulan!", fontSize = 15.sp)
             }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Glass(Modifier.weight(1f).fillMaxHeight()) {
-                    Column {
-                        Text("Total Waktu\nMendengarkan", fontSize = 11.sp, color = Dim, lineHeight = 13.sp)
-                        Text(RecapText.duration(r.totalMs, lines = true), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Glass(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC94D), modifier = Modifier.size(30.dp))
+                Text(
+                    "Itu setara dengan sekitar ${RecapText.grouped(minutes)} menit" +
+                        (if (days >= 1) ", atau lebih dari $days hari non-stop" else "") + " mendengarkan musik!",
+                    fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Glass(Modifier.weight(1f).fillMaxHeight()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Headphones, null, tint = Violet, modifier = Modifier.size(28.dp))
+                        Text("Total Waktu\nMendengarkan", fontSize = 12.sp, lineHeight = 14.sp, modifier = Modifier.padding(start = 6.dp))
                     }
-                }
-                Glass(Modifier.weight(1.25f)) {
-                    Column {
-                        Text("Top 3 Lagu", fontSize = 11.sp, color = Dim)
-                        r.tracks.take(3).forEachIndexed { i, t ->
-                            Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${i + 1}", fontSize = 12.sp, modifier = Modifier.width(14.dp))
-                                Artwork(t.track.thumbnailUrl, 26.dp)
-                                Column(Modifier.padding(start = 6.dp)) {
-                                    Text(t.track.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(t.track.artist, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                    Text(RecapText.duration(r.totalMs, lines = true), fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
+                    Spacer(Modifier.weight(1f))
+                    val max = r.weekdayMs.max().coerceAtLeast(1)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                        r.weekdayMs.forEach {
+                            Box(
+                                Modifier.width(9.dp).height((6 + 30f * it / max).dp).clip(RoundedCornerShape(2.dp))
+                                    .background(Brush.verticalGradient(listOf(Teal, Violet))),
+                            )
                         }
                     }
                 }
             }
+            Glass(Modifier.weight(1.2f).fillMaxHeight()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.MusicNote, null, tint = Pink, modifier = Modifier.size(26.dp))
+                        Text("Top 5 Lagu", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                    }
+                    r.tracks.take(3).forEachIndexed { i, t ->
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}", fontSize = 13.sp, modifier = Modifier.width(16.dp))
+                            Artwork(t.track.thumbnailUrl, 28.dp)
+                            Column(Modifier.padding(start = 6.dp)) {
+                                Text(t.track.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.track.artist, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    Text("Lihat Semua  \u2192", fontSize = 11.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp).clickable(onClick = onSeeAll))
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun ThanksSlide(r: RecapReport, busy: Boolean, onShare: () -> Unit, onSave: () -> Unit) {
+    val yearly = r.kind == RecapKind.Yearly
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 90.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Logo()
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Terima kasih\nsudah menjadi bagian\ndari perjalanan musik ini.",
+            textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (yearly) "See you\nnext year!" else "See you\nnext month!",
+            textAlign = TextAlign.Center,
+            style = TextStyle(fontFamily = FontFamily.Cursive, fontStyle = FontStyle.Italic, fontSize = 42.sp, lineHeight = 44.sp, color = Lavender),
+        )
+        Spacer(Modifier.weight(1f))
+        Button(
+            onShare,
+            enabled = !busy,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = Lavender, contentColor = Night),
+            modifier = Modifier.fillMaxWidth(0.8f).height(52.dp),
+        ) {
+            Icon(Icons.Filled.Share, null)
+            Text("  Bagikan Recap", fontWeight = FontWeight.Bold)
+        }
+        TextButton(onSave, enabled = !busy) { Text("Simpan ke Galeri", color = Color.White) }
     }
 }
 

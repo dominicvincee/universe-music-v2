@@ -130,7 +130,7 @@ object RecapText {
 
     fun grouped(n: Long): String = String.format(id, "%,d", n)
 
-    private fun decimal(x: Double): String = String.format(id, "%.1f", x)
+    private fun decimal(x: Double): String = String.format(Locale.US, "%.1f", x)
 
     fun periodName(r: RecapReport): String =
         if (r.kind == RecapKind.Yearly) "${r.year}" else "${months[r.month - 1]} ${r.year}"
