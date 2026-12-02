@@ -3,7 +3,7 @@ package com.universe.music.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -353,7 +353,7 @@ private fun Story(vm: AppViewModel, r: RecapReport, sample: Boolean) {
                 visible = pager.currentPage == index,
                 modifier = Modifier.fillMaxSize(),
                 enter = fadeIn(animationSpec = tween(420)) +
-                    slideInVertically(animationSpec = tween(420)) { it / 14 } +
+                    slideInHorizontally(animationSpec = tween(420)) { it / 14 } +
                     scaleIn(animationSpec = tween(420), initialScale = 0.98f),
             ) {
                 when (order[index]) {
@@ -503,6 +503,81 @@ private fun Heading(text: String, modifier: Modifier = Modifier, center: Boolean
     )
 }
 
+/* ---------- Identitas visual musik kosmik, tanpa karakter/headphone generik ---------- */
+
+@Composable
+private fun UniverseMusicArtwork(modifier: Modifier = Modifier, variant: Int) {
+    Canvas(modifier) {
+        val cx = size.width * 0.5f
+        val cy = size.height * if (variant == 0) 0.48f else 0.52f
+        val unit = size.minDimension
+        val core = unit * 0.22f
+        val orbitPaint = Color(0x887C5CFF)
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xCC6E36FF), Color(0x6631D9FF), Color.Transparent),
+                Offset(cx, cy), unit * 0.48f,
+            ),
+            unit * 0.48f, Offset(cx, cy),
+        )
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xFFB9F6FF), Color(0xFF8B5CFF), Color(0xFF34106D)),
+                Offset(cx - core * 0.16f, cy - core * 0.18f), core * 1.55f,
+            ),
+            core, Offset(cx, cy),
+        )
+        drawCircle(Color(0xFFB8F6FF).copy(alpha = 0.8f), core * 0.19f, Offset(cx - core * 0.23f, cy - core * 0.2f))
+        drawOval(
+            orbitPaint, androidx.compose.ui.geometry.Rect(cx - unit * 0.47f, cy - unit * 0.2f, cx + unit * 0.47f, cy + unit * 0.2f),
+            style = Stroke(width = unit * 0.012f),
+        )
+        drawOval(
+            Brush.horizontalGradient(listOf(Teal, Violet, Pink)),
+            androidx.compose.ui.geometry.Rect(cx - unit * 0.4f, cy - unit * 0.34f, cx + unit * 0.4f, cy + unit * 0.34f),
+            style = Stroke(width = unit * 0.016f),
+        )
+        drawOval(
+            Color.White.copy(alpha = 0.35f),
+            androidx.compose.ui.geometry.Rect(cx - unit * 0.31f, cy - unit * 0.43f, cx + unit * 0.31f, cy + unit * 0.43f),
+            style = Stroke(width = unit * 0.006f),
+        )
+        val planets = listOf(
+            Triple(0.83f, 0.38f, 0.045f),
+            Triple(0.19f, 0.57f, 0.033f),
+            Triple(0.67f, 0.79f, 0.026f),
+            Triple(0.32f, 0.23f, 0.022f),
+        )
+        planets.forEachIndexed { i, p ->
+            val point = Offset(size.width * p.first, size.height * p.second)
+            drawCircle(
+                Brush.radialGradient(listOf(if (i % 2 == 0) Teal else Pink, Violet)),
+                unit * p.third, point,
+            )
+            drawCircle(Color.White.copy(alpha = 0.6f), unit * p.third * 0.24f, Offset(point.x - unit * p.third * 0.25f, point.y - unit * p.third * 0.25f))
+        }
+        // A flowing audio waveform crosses the galaxy core.
+        val waveY = cy + unit * 0.02f
+        val points = (0..32).map { i ->
+            val x = cx - unit * 0.3f + unit * 0.6f * i / 32f
+            val envelope = kotlin.math.sin(Math.PI * i / 32.0).toFloat()
+            Offset(x, waveY + kotlin.math.sin(i * 0.82f).toFloat() * unit * 0.09f * envelope)
+        }
+        for (i in 0 until points.lastIndex) {
+            drawLine(
+                Brush.horizontalGradient(listOf(Teal, Color.White, Pink)),
+                points[i], points[i + 1], strokeWidth = unit * 0.018f,
+            )
+        }
+        // Tiny starbursts make the artwork read as a music universe rather than a product photo.
+        listOf(Offset(size.width * 0.22f, size.height * 0.3f), Offset(size.width * 0.78f, size.height * 0.68f)).forEach { star ->
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(star.x - unit * 0.035f, star.y), Offset(star.x + unit * 0.035f, star.y), strokeWidth = unit * 0.008f)
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(star.x, star.y - unit * 0.035f), Offset(star.x, star.y + unit * 0.035f), strokeWidth = unit * 0.008f)
+            drawCircle(Color.White, unit * 0.012f, star)
+        }
+    }
+}
+
 @Composable
 private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
     val yearly = r.kind == RecapKind.Yearly
@@ -524,12 +599,11 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
                 drawCircle(Color.White.copy(alpha = 0.25f + (i % 4) * 0.12f), (1 + i % 3).dp.toPx(), Offset(x, y))
             }
         }
-        Image(
-            painterResource(R.drawable.art_mascot), null,
+        UniverseMusicArtwork(
             Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 116.dp)
                 .size(if (yearly) 280.dp else 250.dp)
                 .graphicsLayer { alpha = coverAlpha; scaleX = coverScale; scaleY = coverScale; translationY = (1f - coverAlpha) * 32.dp.toPx() },
-            contentScale = ContentScale.Fit,
+            variant = 0,
         )
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(start = 26.dp, end = 22.dp, top = 106.dp)
@@ -565,8 +639,11 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
             IconButton(onStart, Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Teal, Lavender, Pink)))) {
                 Icon(Icons.Filled.PlayArrow, "Mulai recap", tint = Night, modifier = Modifier.size(38.dp))
             }
-            Text("MULAI PERJALANAN", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
-            Icon(Icons.Filled.KeyboardArrowDown, null, tint = Teal)
+            Text("GESER KE KIRI / KANAN", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Teal, modifier = Modifier.size(15.dp).graphicsLayer { rotationZ = 180f })
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Teal, modifier = Modifier.size(15.dp))
+            }
         }
     }
 }
@@ -617,10 +694,9 @@ private fun TotalSlide(r: RecapReport) = SlideBox {
         }
     }
     Spacer(Modifier.weight(1f))
-    Image(
-        painterResource(if (yearly) R.drawable.art_recap_astronaut else R.drawable.art_recap_headphones), null,
+    UniverseMusicArtwork(
         Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.68f).heightIn(max = 175.dp),
-        contentScale = ContentScale.Fit,
+        variant = 1,
     )
     val delta = RecapText.delta(r)
     if (delta != null) {
