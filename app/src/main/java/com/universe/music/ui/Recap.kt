@@ -529,17 +529,21 @@ private fun UniverseMusicArtwork(modifier: Modifier = Modifier, variant: Int) {
         )
         drawCircle(Color(0xFFB8F6FF).copy(alpha = 0.8f), core * 0.19f, Offset(cx - core * 0.23f, cy - core * 0.2f))
         drawOval(
-            orbitPaint, androidx.compose.ui.geometry.Rect(cx - unit * 0.47f, cy - unit * 0.2f, cx + unit * 0.47f, cy + unit * 0.2f),
+            orbitPaint,
+            topLeft = Offset(cx - unit * 0.47f, cy - unit * 0.2f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.94f, unit * 0.4f),
             style = Stroke(width = unit * 0.012f),
         )
         drawOval(
             Brush.horizontalGradient(listOf(Teal, Violet, Pink)),
-            androidx.compose.ui.geometry.Rect(cx - unit * 0.4f, cy - unit * 0.34f, cx + unit * 0.4f, cy + unit * 0.34f),
+            topLeft = Offset(cx - unit * 0.4f, cy - unit * 0.34f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.8f, unit * 0.68f),
             style = Stroke(width = unit * 0.016f),
         )
         drawOval(
             Color.White.copy(alpha = 0.35f),
-            androidx.compose.ui.geometry.Rect(cx - unit * 0.31f, cy - unit * 0.43f, cx + unit * 0.31f, cy + unit * 0.43f),
+            topLeft = Offset(cx - unit * 0.31f, cy - unit * 0.43f),
+            size = androidx.compose.ui.geometry.Size(unit * 0.62f, unit * 0.86f),
             style = Stroke(width = unit * 0.006f),
         )
         val planets = listOf(
