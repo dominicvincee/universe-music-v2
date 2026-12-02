@@ -385,8 +385,22 @@ private fun BoxScope.StoryChrome(vm: AppViewModel, r: RecapReport, page: Int, la
                 IconButton(vm::back) { Icon(Icons.Filled.Close, "Tutup", tint = Color.White) }
             }
         } else {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(3.dp).clip(CircleShape).background(Color(0x40FFFFFF))) {
-                Box(Modifier.fillMaxWidth(page / last.toFloat()).height(3.dp).background(Lavender))
+            // Progress ala music-story: satu segmen untuk setiap bab, bukan satu garis tipis.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                repeat(last + 1) { segment ->
+                    val segmentColor = when {
+                        segment < page -> Teal
+                        segment == page -> Lavender
+                        else -> Color(0x40FFFFFF)
+                    }
+                    Box(
+                        Modifier.weight(1f).height(if (segment == page) 4.dp else 3.dp)
+                            .clip(CircleShape).background(segmentColor)
+                    )
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(vm::back) { Icon(Icons.Filled.KeyboardArrowDown, "Tutup", tint = Color.White) }
@@ -532,7 +546,7 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
             )
             Text(
                 if (yearly) "Yearly\nWrapped" else "Monthly\nRecap",
-                style = TextStyle(brush = TitleBrush, fontSize = 44.sp, lineHeight = 45.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                style = TextStyle(brush = TitleBrush, fontSize = 50.sp, lineHeight = 49.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
                 modifier = Modifier.widthIn(max = 270.dp),
             )
             Text(
@@ -626,8 +640,16 @@ private fun TopSongSlide(vm: AppViewModel, r: RecapReport, sample: Boolean) = Sl
     val top = r.tracks.first()
     Heading("Lagu Nomor 1-mu", Modifier.fillMaxWidth())
     Spacer(Modifier.height(20.dp))
-    Box(Modifier.fillMaxWidth(), Alignment.Center) {
-        Artwork(top.track.thumbnailUrl, 210.dp, Modifier.border(2.dp, Glow, Chamfer))
+    Box(Modifier.fillMaxWidth().height(270.dp), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0x886F35FF), Color(0x3345E6FF), Color.Transparent), center, size.minDimension * 0.52f),
+                size.minDimension * 0.52f,
+                center,
+            )
+        }
+        Artwork(top.track.thumbnailUrl, 238.dp, Modifier.border(2.dp, Brush.horizontalGradient(listOf(Teal, Violet, Pink)), Chamfer))
     }
     Spacer(Modifier.height(20.dp))
     Text(top.track.title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
