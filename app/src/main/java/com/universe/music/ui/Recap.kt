@@ -1,6 +1,8 @@
 package com.universe.music.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Headphones
@@ -678,8 +680,14 @@ private fun BarChart(values: List<Long>, labels: List<String>, highlight: Int, s
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (showValues) Text(if (v > 0) RecapText.short(v) else "", fontSize = 11.sp, color = Dim)
                 Spacer(Modifier.height(4.dp))
+                val targetHeight = (v * 130f / max).coerceAtLeast(if (v > 0) 6f else 2f).dp
+                val animatedHeight by animateDpAsState(
+                    targetValue = targetHeight,
+                    animationSpec = tween(durationMillis = 650, delayMillis = i * 55),
+                    label = "recap-bar-$i",
+                )
                 Box(
-                    Modifier.fillMaxWidth().height((v * 130f / max).coerceAtLeast(if (v > 0) 6f else 2f).dp)
+                    Modifier.fillMaxWidth().height(animatedHeight)
                         .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                         .background(
                             if (i == highlight) Brush.verticalGradient(listOf(Teal, Violet))
