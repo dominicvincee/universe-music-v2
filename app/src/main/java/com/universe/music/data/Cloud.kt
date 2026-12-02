@@ -2,6 +2,8 @@ package com.universe.music.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.firebase.auth.FirebaseAuth
+import com.google.android.gms.tasks.Tasks
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -47,19 +49,37 @@ object Cloud {
         projectId = context.getString(R.string.firebase_project_id).trim()
         prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
         val uid = prefs.getString("uid", null) ?: return
+        // Firebase SDK session must match the REST session before account-scoped Recap is enabled.
+        if (FirebaseAuth.getInstance().currentUser?.uid != uid) return
         account = Account(uid, prefs.getString("email", "").orEmpty(), prefs.getString("name", "").orEmpty())
     }
 
     suspend fun signIn(email: String, password: String) {
         val result = auth("signInWithPassword", credentials(email, password))
+        signInSdk(email, password, result.getString("localId"))
         start(result, email, result.optString("displayName"))
     }
 
     suspend fun signUp(name: String, email: String, password: String) {
         val result = auth("signUp", credentials(email, password))
+        signInSdk(email, password, result.getString("localId"))
         start(result, email, name)
         // Akun sudah jadi; kegagalan menyimpan nama tidak membatalkan pendaftaran.
         runCatching { auth("update", JSONObject().put("idToken", idToken).put("displayName", name)) }
+    }
+
+    private suspend fun signInSdk(email: String, password: String, expectedUid: String) {
+        val user = withContext(Dispatchers.IO) {
+            try {
+                Tasks.await(FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password)).user
+            } catch (e: Exception) {
+                throw CloudException("Could not initialize the secure Recap session. Please try signing in again.")
+            }
+        }
+        if (user?.uid != expectedUid) {
+            FirebaseAuth.getInstance().signOut()
+            throw CloudException("The account session did not match. Please sign in again.")
+        }
     }
 
     suspend fun resetPassword(email: String) {
@@ -67,6 +87,7 @@ object Cloud {
     }
 
     fun signOut() {
+        runCatching { FirebaseAuth.getInstance().signOut() }
         idToken = ""
         expiresAt = 0
         account = null
