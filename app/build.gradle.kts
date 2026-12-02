@@ -42,6 +42,11 @@ dependencies {
     implementation("io.ktor:ktor-client-okhttp:3.6.1")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
 
+    // Firebase Authentication + Firestore (per-account Recap with offline cache)
+    implementation(platform("com.google.firebase:firebase-bom:34.6.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+
     implementation(platform("androidx.compose:compose-bom:2026.06.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
