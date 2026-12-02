@@ -1,5 +1,6 @@
 package com.universe.music.ui
 
+import com.universe.music.data.RecapKind
 import com.universe.music.data.LocalMusic
 import com.universe.music.data.Cloud
 import com.universe.music.data.CloudException
@@ -42,6 +43,8 @@ sealed interface Page {
     data object Login : Page
     data object Download : Page
     data object Offline : Page
+    data object RecapHub : Page
+    data class Recap(val kind: RecapKind, val year: Int, val month: Int, val sample: Boolean = false) : Page
     data class Shared(val code: String) : Page
     data class FolderPage(val id: String) : Page
     data class Results(val title: String, val query: String) : Page

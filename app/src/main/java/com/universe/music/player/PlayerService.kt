@@ -36,6 +36,7 @@ import kotlinx.coroutines.runBlocking
 
 @OptIn(UnstableApi::class)
 class PlayerService : MediaSessionService() {
+    private var listenTracker: ListenTracker? = null
     private val source get() = Sources.music
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var autoplayJob: Job? = null
@@ -75,6 +76,7 @@ class PlayerService : MediaSessionService() {
             .build()
 
         AudioSession.id = player.audioSessionId
+        val tracker = ListenTracker().also { listenTracker = it }
         scope.launch { snapshotFlow { Store.skipSilence }.collect { player.skipSilenceEnabled = it } }
 
         player.addListener(object : Player.Listener {
@@ -89,8 +91,11 @@ class PlayerService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaItem?.let { Store.addRecent(it.toTrack()) }
+                tracker.onItem(mediaItem, player.isPlaying)
                 extendQueue(player)
             }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) = tracker.onPlaying(isPlaying)
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
@@ -150,6 +155,7 @@ class PlayerService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        listenTracker?.flush()
         scope.cancel()
         SleepTimer.state.value = Sleep.Off
         session?.run {

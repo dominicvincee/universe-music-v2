@@ -2,6 +2,7 @@ package com.universe.music
 
 import android.app.Application
 import com.universe.music.data.Cloud
+import com.universe.music.data.ListenLog
 import com.universe.music.data.Store
 import com.universe.music.source.HybridSource
 
@@ -10,6 +11,7 @@ class UniverseApp : Application() {
         super.onCreate()
         Store.init(this)
         Cloud.init(this)
+        ListenLog.init(this)
     }
 }
 

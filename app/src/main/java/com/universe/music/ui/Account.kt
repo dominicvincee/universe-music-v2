@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Equalizer
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -152,6 +154,7 @@ fun ProfileScreen(vm: AppViewModel) {
             Stat(Store.folders.size, "Folder")
         }
         Button({ editing = true }, shape = Chamfer, modifier = Modifier.padding(top = 16.dp)) { Text("Edit name") }
+        OutlinedButton({ vm.open(Page.RecapHub) }, shape = Chamfer) { Text("Recap & Wrapped") }
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Change profile photo")
         }
@@ -201,6 +204,7 @@ fun SettingsScreen(vm: AppViewModel, showBack: Boolean = true) {
                         vm.message = "Signed out"
                     }
                 }
+                MenuRow(Icons.Filled.AutoAwesome, "Recap & Wrapped", "Ringkasan musik bulanan dan tahunan") { vm.open(Page.RecapHub) }
                 MenuRow(Icons.Filled.GraphicEq, "Music Quality", Store.quality.label) { qualityOpen = !qualityOpen }
                 if (qualityOpen) {
                     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

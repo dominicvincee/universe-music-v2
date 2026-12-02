@@ -492,6 +492,9 @@ fun PageScreen(vm: AppViewModel, page: Page) {
         Page.Login -> LoginScreen(vm)
         Page.Download -> DownloadScreen(vm)
         Page.Offline -> OfflineScreen(vm)
+        Page.RecapHub -> RecapHubScreen(vm)
+        // Recap digambar penuh layar di MainActivity.
+        is Page.Recap -> Unit
         is Page.Shared -> SharedScreen(vm, page.code)
         Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {

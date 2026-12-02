@@ -1,0 +1,725 @@
+package com.universe.music.ui
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.layer.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.universe.music.R
+import com.universe.music.data.ListenLog
+import com.universe.music.data.Listen
+import com.universe.music.data.RankedArtist
+import com.universe.music.data.RankedTrack
+import com.universe.music.data.RecapKind
+import com.universe.music.data.RecapReport
+import com.universe.music.data.RecapSample
+import com.universe.music.data.RecapStats
+import com.universe.music.data.RecapText
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val Lavender = Color(0xFFE9DEFF)
+private val TitleBrush = Brush.verticalGradient(listOf(Color.White, Color(0xFFC9B6FF), Color(0xFFA06BFF)))
+private val NumberBrush = Brush.horizontalGradient(listOf(Teal, Color(0xFFB9A4FF), Pink))
+private val GlassFill = Color(0x59231579)
+private val GlassLine = Color(0x808B3DFF)
+
+/* ---------- Halaman pilihan: bulanan / tahunan ---------- */
+
+@Composable
+fun RecapHubScreen(vm: AppViewModel) {
+    var listens by remember { mutableStateOf<List<Listen>?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { listens = ListenLog.readAll() }
+    val zone = remember { ZoneId.systemDefault() }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { TopBar(vm, "Recap") }
+        val data = listens
+        if (data == null) {
+            item { Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator() } }
+            return@LazyColumn
+        }
+        val months = RecapStats.months(data, zone)
+        val years = RecapStats.years(data, zone)
+        item {
+            HubCard(Icons.Filled.CalendarMonth, "Monthly Recap", "Ringkasan musik kamu selama sebulan terakhir.")
+            PeriodRow(
+                empty = "Belum ada lagu tercatat. Putar lagu dulu, nanti ringkasannya muncul di sini.",
+                labels = months.map { "${RecapText.months[it.monthValue - 1]} ${it.year}" },
+            ) { vm.open(Page.Recap(RecapKind.Monthly, months[it].year, months[it].monthValue)) }
+            Spacer(Modifier.height(12.dp))
+            HubCard(Icons.Filled.Star, "Yearly Wrapped", "Perjalanan musik kamu sepanjang tahun.")
+            PeriodRow(
+                empty = "Wrapped tahunan muncul setelah ada lagu yang tercatat.",
+                labels = years.map { "$it" },
+            ) { vm.open(Page.Recap(RecapKind.Yearly, years[it], 0)) }
+        }
+        item {
+            Text(
+                "Dihitung dari lagu yang kamu dengarkan di aplikasi ini, mulai sejak versi ini dipasang. " +
+                    "Lagu dihitung diputar kalau didengar minimal 30 detik. " +
+                    "Private session tidak dicatat, dan datanya hanya ada di HP ini.",
+                color = Dim,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(20.dp),
+            )
+            TextButton({
+                val now = System.currentTimeMillis()
+                val last = YearMonth.from(java.time.Instant.ofEpochMilli(now).atZone(zone)).minusMonths(1)
+                vm.open(Page.Recap(RecapKind.Monthly, last.year, last.monthValue, sample = true))
+            }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Lihat contoh tampilan (data contoh)") }
+            if (data.isNotEmpty()) {
+                TextButton({ confirmClear = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text("Hapus data Recap", color = Pink)
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Hapus data Recap?") },
+            text = { Text("Semua riwayat dengar untuk Recap dan Wrapped akan dihapus dari HP ini. Ini tidak bisa dibatalkan.") },
+            confirmButton = {
+                TextButton({
+                    ListenLog.clear()
+                    listens = emptyList()
+                    confirmClear = false
+                    vm.message = "Data Recap dihapus"
+                }) { Text("Hapus", color = Pink) }
+            },
+            dismissButton = { TextButton({ confirmClear = false }) { Text("Batal") } },
+        )
+    }
+}
+
+@Composable
+private fun HubCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp)).background(GlassFill).border(1.dp, GlassLine, RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Violet), Alignment.Center) {
+            Icon(icon, null, tint = Color.White)
+        }
+        Column(Modifier.padding(start = 14.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(subtitle, color = Dim, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun PeriodRow(empty: String, labels: List<String>, onPick: (Int) -> Unit) {
+    if (labels.isEmpty()) {
+        Text(empty, color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        return
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { i, label ->
+            Text(
+                label,
+                Modifier.clip(CircleShape).background(Panel).border(1.dp, GlassLine, CircleShape)
+                    .clickable { onPick(i) }.padding(horizontal = 16.dp, vertical = 9.dp),
+                fontSize = 14.sp,
+            )
+        }
+    }
+}
+
+/* ---------- Story ---------- */
+
+@Composable
+fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
+    var report by remember(page) { mutableStateOf<RecapReport?>(null) }
+    var loaded by remember(page) { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        val zone = ZoneId.systemDefault()
+        val all = if (page.sample) RecapSample.listens(System.currentTimeMillis(), zone) else ListenLog.readAll()
+        report = withContext(Dispatchers.Default) { RecapStats.compute(all, page.kind, page.year, page.month, zone) }
+        loaded = true
+    }
+    Box(
+        Modifier.fillMaxSize().background(Night).pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Cosmos(seed = page.year * 13 + page.month)
+        val r = report
+        when {
+            !loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            r == null -> {
+                Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Belum ada data untuk periode ini.", textAlign = TextAlign.Center)
+                    TextButton(vm::back) { Text("Kembali") }
+                }
+            }
+            else -> Story(vm, r, page.sample)
+        }
+    }
+}
+
+@Composable
+private fun Story(vm: AppViewModel, r: RecapReport, sample: Boolean) {
+    val yearly = r.kind == RecapKind.Yearly
+    val count = if (yearly) 8 else 7
+    val pager = rememberPagerState(pageCount = { count })
+    val scope = rememberCoroutineScope()
+    val last = count - 1
+    fun go(to: Int) {
+        scope.launch { pager.animateScrollToPage(to) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
+            // Urutan halaman: sampul, total, lagu #1, top lagu, top artis, hari, [bulan], penutup.
+            val body = if (yearly || index < 6) index else 7
+            when (body) {
+                0 -> CoverSlide(r, sample) { go(1) }
+                1 -> TotalSlide(r)
+                2 -> TopSongSlide(vm, r, sample)
+                3 -> TopSongsSlide(r)
+                4 -> TopArtistsSlide(r)
+                5 -> WeekdaySlide(r)
+                6 -> MonthSlide(r)
+                else -> ThanksSlide(vm, r, sample)
+            }
+        }
+        StoryChrome(vm, r, pager.currentPage, last, sample)
+        if (pager.currentPage in 1 until last) {
+            IconButton(
+                { go(pager.currentPage + 1) },
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp).size(48.dp)
+                    .clip(CircleShape).background(Violet),
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Berikutnya", tint = Color.White) }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.StoryChrome(vm: AppViewModel, r: RecapReport, page: Int, last: Int, sample: Boolean) {
+    Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        if (page == 0) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Logo(Modifier.padding(start = 8.dp))
+                Spacer(Modifier.weight(1f))
+                IconButton(vm::back) { Icon(Icons.Filled.Close, "Tutup", tint = Color.White) }
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(3.dp).clip(CircleShape).background(Color(0x40FFFFFF))) {
+                Box(Modifier.fillMaxWidth(page / last.toFloat()).height(3.dp).background(Lavender))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(vm::back) { Icon(Icons.Filled.KeyboardArrowDown, "Tutup", tint = Color.White) }
+                Text("$page / $last", Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 14.sp)
+                if (sample) {
+                    Text("CONTOH", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    val top = r.tracks.map { it.track }
+                    IconButton({ if (vm.playing) vm.toggle() else vm.play(top) }) {
+                        Icon(
+                            if (vm.playing) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                            if (vm.playing) "Jeda" else "Putar lagu top-mu",
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Cosmos(seed: Int, modifier: Modifier = Modifier) {
+    val stars = remember(seed) {
+        val rnd = Random(seed)
+        List(90) { Triple(rnd.nextFloat(), rnd.nextFloat(), rnd.nextFloat()) }
+    }
+    Canvas(modifier.fillMaxSize()) {
+        drawRect(
+            Brush.verticalGradient(listOf(Color(0xFF04010F), Color(0xFF0E0535), Color(0xFF260B66), Color(0xFF4F18B0))),
+        )
+        val glow = Offset(size.width * 0.9f, size.height * 0.14f)
+        drawCircle(Brush.radialGradient(listOf(Color(0x552D7BFF), Color.Transparent), glow, size.width * 0.8f), size.width * 0.8f, glow)
+        stars.forEach { (x, y, s) ->
+            drawCircle(
+                Color.White.copy(alpha = 0.2f + 0.7f * s),
+                (0.5f + 1.5f * s) * density,
+                Offset(x * size.width, y * size.height * 0.85f),
+            )
+        }
+        // Planet di cakrawala bawah.
+        val radius = size.width * 1.2f
+        val center = Offset(size.width * 0.5f, size.height - size.height * 0.07f + radius)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF7B3CFF), Color(0xFF1A0A55)), center, radius), radius, center)
+        drawCircle(Brush.horizontalGradient(listOf(Teal, Pink, Violet)), radius, center, alpha = 0.25f, style = Stroke(16.dp.toPx()))
+        drawCircle(Brush.horizontalGradient(listOf(Teal, Pink, Violet)), radius, center, style = Stroke(2.5f.dp.toPx()))
+    }
+}
+
+@Composable
+private fun SlideBox(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .padding(start = 28.dp, end = 28.dp, top = 84.dp, bottom = 84.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(18.dp)).background(GlassFill)
+            .border(1.dp, GlassLine, RoundedCornerShape(18.dp)).padding(14.dp),
+    ) { content() }
+}
+
+@Composable
+private fun Heading(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp)
+}
+
+@Composable
+private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
+    val yearly = r.kind == RecapKind.Yearly
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painterResource(R.drawable.art_splash), null,
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.BottomCenter,
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFF0E0535), Color.Transparent))),
+        )
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 120.dp)) {
+            Text(
+                if (yearly) "Your\nYearly\nWrapped" else "Your\nMonthly\nRecap",
+                style = TextStyle(brush = TitleBrush, fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold),
+            )
+            Text(RecapText.periodName(r), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            Text(
+                if (yearly) "Satu tahun, ribuan cerita, dan jutaan nada yang menemanimu."
+                else "Satu bulan penuh musik, dan kamu menjadikannya lebih istimewa.",
+                color = Lavender,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 12.dp).widthIn(max = 260.dp),
+            )
+            if (sample) Text("Data contoh, bukan riwayat dengarmu", color = Teal, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onStart, Modifier.size(56.dp).clip(CircleShape).background(Lavender)) {
+                    Icon(Icons.Filled.PlayArrow, "Mulai", tint = Night, modifier = Modifier.size(32.dp))
+                }
+                Text("Geser untuk memulai", fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TotalSlide(r: RecapReport) = SlideBox {
+    Heading("Total Waktu\nMendengarkan", Modifier.fillMaxWidth())
+    Spacer(Modifier.height(24.dp))
+    Text(
+        RecapText.duration(r.totalMs, lines = true),
+        style = TextStyle(fontSize = 52.sp, lineHeight = 56.sp, fontWeight = FontWeight.ExtraBold, color = Color.White),
+    )
+    Text(RecapText.equivalent(r.totalMs), fontSize = 17.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
+    Text(
+        "Dari ${r.songCount} lagu berbeda di ${r.activeDays} hari.",
+        fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 8.dp),
+    )
+    Spacer(Modifier.weight(1f))
+    val delta = RecapText.delta(r)
+    if (delta != null) {
+        val up = r.totalMs >= r.previousMs
+        Glass(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (up) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
+                    null, tint = if (up) Color(0xFF2EE6B8) else Pink, modifier = Modifier.size(36.dp),
+                )
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(delta.first, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(delta.second, color = Dim, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopSongSlide(vm: AppViewModel, r: RecapReport, sample: Boolean) = SlideBox {
+    val top = r.tracks.first()
+    Heading("Lagu Nomor 1-mu", Modifier.fillMaxWidth())
+    Spacer(Modifier.height(20.dp))
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        Artwork(top.track.thumbnailUrl, 210.dp, Modifier.border(2.dp, Glow, Chamfer))
+    }
+    Spacer(Modifier.height(20.dp))
+    Text(top.track.title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(top.track.artist, fontSize = 17.sp, color = Lavender, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        (if (top.plays > 0) "Diputar ${top.plays} kali • " else "") + RecapText.duration(top.ms),
+        fontSize = 14.sp, color = Dim, modifier = Modifier.padding(top = 8.dp),
+    )
+    Spacer(Modifier.weight(1f))
+    if (!sample) {
+        Button({ vm.play(listOf(top.track)) }, shape = Chamfer) {
+            Icon(Icons.Filled.PlayArrow, null)
+            Text("Putar lagu ini")
+        }
+    }
+}
+
+@Composable
+private fun TopSongsSlide(r: RecapReport) = SlideBox {
+    Heading("Top 5 Lagu")
+    Spacer(Modifier.height(20.dp))
+    r.tracks.forEachIndexed { i, t -> RankRow(i + 1, t.track.thumbnailUrl, t.track.title, t.track.artist, subtitleRight(t), false) }
+}
+
+@Composable
+private fun TopArtistsSlide(r: RecapReport) = SlideBox {
+    Heading("Top 5 Artis")
+    Spacer(Modifier.height(20.dp))
+    r.artists.forEachIndexed { i, a -> RankRow(i + 1, a.thumb, a.name, RecapText.duration(a.ms), null, true) }
+}
+
+private fun subtitleRight(t: RankedTrack): String = if (t.plays > 0) "${t.plays}×" else RecapText.duration(t.ms)
+
+@Composable
+private fun RankRow(rank: Int, art: String?, title: String, subtitle: String, right: String?, round: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$rank", Modifier.width(28.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        if (round) {
+            androidx.compose.foundation.layout.Box(Modifier.size(52.dp).clip(CircleShape).border(2.dp, Glow, CircleShape)) {
+                Artwork(art, 52.dp, Modifier.clip(CircleShape))
+            }
+        } else {
+            Artwork(art, 52.dp)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (right != null) Text(right, color = Lavender, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun WeekdaySlide(r: RecapReport) = SlideBox {
+    val peak = r.weekdayMs.indices.maxBy { r.weekdayMs[it] }
+    Heading("Hari Paling Aktif")
+    Spacer(Modifier.height(16.dp))
+    Text(RecapText.days[peak], style = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Color.White))
+    Text("Dengan ${RecapText.duration(r.weekdayMs[peak])}\nmendengarkan", fontSize = 16.sp, color = Lavender)
+    Spacer(Modifier.weight(1f))
+    BarChart(r.weekdayMs, RecapText.daysShort, peak, showValues = true)
+    Spacer(Modifier.weight(1f))
+    Glass(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC94D), modifier = Modifier.size(32.dp))
+            Text(
+                if (peak >= 5) "Kamu paling sering mendengarkan musik di akhir pekan!"
+                else "${RecapText.days[peak]} jadi hari favoritmu untuk mendengarkan musik!",
+                fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthSlide(r: RecapReport) = SlideBox {
+    val peak = r.monthMs.indices.maxBy { r.monthMs[it] }
+    Heading("Bulan Paling Aktif")
+    Spacer(Modifier.height(16.dp))
+    Text(RecapText.months[peak], style = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = Color.White))
+    Text("Dengan ${RecapText.duration(r.monthMs[peak])}\nmendengarkan", fontSize = 16.sp, color = Lavender)
+    Spacer(Modifier.weight(1f))
+    BarChart(r.monthMs, RecapText.monthsShort.map { it.take(1) }, peak, showValues = false)
+    Spacer(Modifier.weight(1f))
+    Glass(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC94D), modifier = Modifier.size(32.dp))
+            Text(
+                "Kamu mendengarkan musik di ${r.activeDays} hari sepanjang ${r.year}!",
+                fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarChart(values: List<Long>, labels: List<String>, highlight: Int, showValues: Boolean) {
+    val max = values.max().coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (values.size > 8) 5.dp else 10.dp), verticalAlignment = Alignment.Bottom) {
+        values.forEachIndexed { i, v ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (showValues) Text(if (v > 0) RecapText.short(v) else "", fontSize = 11.sp, color = Dim)
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier.fillMaxWidth().height((v * 130f / max).coerceAtLeast(if (v > 0) 6f else 2f).dp)
+                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                        .background(
+                            if (i == highlight) Brush.verticalGradient(listOf(Teal, Violet))
+                            else Brush.verticalGradient(listOf(Color(0xFF9B5CFF), Color(0xFF4A1FA8))),
+                        ),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(labels[i], fontSize = 12.sp, color = if (i == highlight) Color.White else Dim)
+            }
+        }
+    }
+}
+
+/* ---------- Penutup + bagikan ---------- */
+
+@Composable
+private fun ThanksSlide(vm: AppViewModel, r: RecapReport, sample: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val layer = rememberGraphicsLayer()
+    val yearly = r.kind == RecapKind.Yearly
+    var busy by remember { mutableStateOf(false) }
+
+    fun capture(then: (Uri?) -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val uri = runCatching {
+                val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                saveToGallery(context, bitmap, "universe-${if (yearly) "wrapped-${r.year}" else "recap-${r.year}-${r.month}"}-${System.currentTimeMillis()}")
+            }.getOrNull()
+            busy = false
+            then(uri)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 76.dp, bottom = 12.dp)
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            "Terima kasih\nsudah menjadi bagian\ndari perjalanan musik ini.",
+            textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp,
+        )
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier.padding(horizontal = 24.dp).widthIn(max = 340.dp).fillMaxWidth().aspectRatio(0.8f)
+                .clip(RoundedCornerShape(24.dp))
+                .drawWithContent {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                },
+        ) { ShareCard(r, sample) }
+        Text(
+            if (yearly) "See you next year!" else "See you next month!",
+            style = TextStyle(fontFamily = FontFamily.Cursive, fontStyle = FontStyle.Italic, fontSize = 30.sp, color = Lavender),
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        Button(
+            {
+                capture { uri ->
+                    shareRecap(context, r, uri)
+                    if (uri == null) vm.message = "Gambar belum bisa dibuat, dibagikan sebagai teks"
+                }
+            },
+            enabled = !busy,
+            shape = CircleShape,
+            modifier = Modifier.padding(top = 10.dp).widthIn(min = 240.dp),
+        ) {
+            Icon(Icons.Filled.Share, null)
+            Text("  Bagikan Recap")
+        }
+        TextButton({
+            capture { uri -> vm.message = if (uri != null) "Disimpan ke galeri (Pictures/UNIVERSE MUSIC)" else "Gagal menyimpan. Perlu Android 10 ke atas." }
+        }, enabled = !busy) { Text("Simpan ke Galeri", color = Lavender) }
+    }
+}
+
+/** Kartu ringkasan yang ikut tersimpan sebagai gambar. */
+@Composable
+private fun ShareCard(r: RecapReport, sample: Boolean) {
+    val yearly = r.kind == RecapKind.Yearly
+    Box(Modifier.fillMaxSize().background(Night)) {
+        Cosmos(seed = r.year * 7 + r.month)
+        Image(
+            painterResource(R.drawable.art_mascot), null,
+            Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 14.dp).size(104.dp).clip(Hexagon).border(2.dp, Glow, Hexagon),
+            contentScale = ContentScale.Crop,
+        )
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Logo(Modifier.align(Alignment.Start))
+            Text(
+                if (yearly) "Your Yearly\nWrapped ${r.year}" else "Your Monthly\nRecap",
+                style = TextStyle(brush = TitleBrush, fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (!yearly) Text(RecapText.periodName(r), fontSize = 14.sp, color = Lavender)
+            if (sample) Text("DATA CONTOH", fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Glass(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Kau telah memutar lagu lebih dari", fontSize = 12.sp)
+                    Text(
+                        RecapText.grouped(r.totalMs / 1000),
+                        style = TextStyle(brush = NumberBrush, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold),
+                    )
+                    Text(if (yearly) "detik dalam setahun!" else "detik dalam sebulan!", fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Glass(Modifier.weight(1f).fillMaxHeight()) {
+                    Column {
+                        Text("Total Waktu\nMendengarkan", fontSize = 11.sp, color = Dim, lineHeight = 13.sp)
+                        Text(RecapText.duration(r.totalMs, lines = true), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                Glass(Modifier.weight(1.25f)) {
+                    Column {
+                        Text("Top 3 Lagu", fontSize = 11.sp, color = Dim)
+                        r.tracks.take(3).forEachIndexed { i, t ->
+                            Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${i + 1}", fontSize = 12.sp, modifier = Modifier.width(14.dp))
+                                Artwork(t.track.thumbnailUrl, 26.dp)
+                                Column(Modifier.padding(start = 6.dp)) {
+                                    Text(t.track.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.track.artist, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun saveToGallery(context: Context, bitmap: Bitmap, name: String): Uri? {
+    // Android 9 ke bawah butuh izin tulis penyimpanan, jadi di sana hanya berbagi teks.
+    if (Build.VERSION.SDK_INT < 29) return null
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/UNIVERSE MUSIC")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+    return try {
+        resolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        uri
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        null
+    }
+}
+
+private fun shareRecap(context: Context, r: RecapReport, image: Uri?) {
+    val top = r.tracks.firstOrNull()?.track
+    val text = "Recap ${RecapText.periodName(r)} aku di Universe Music: ${RecapText.duration(r.totalMs)} mendengarkan" +
+        (if (top != null) ", lagu favorit ${top.title} - ${top.artist}." else ".")
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        putExtra(Intent.EXTRA_TEXT, text)
+        if (image != null) {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, image)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            type = "text/plain"
+        }
+    }
+    context.startActivity(Intent.createChooser(intent, "Bagikan Recap"))
+}

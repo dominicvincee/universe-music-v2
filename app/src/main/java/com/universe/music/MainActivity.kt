@@ -37,7 +37,9 @@ import com.universe.music.ui.HomeScreen
 import com.universe.music.ui.LibraryScreen
 import com.universe.music.ui.MiniPlayer
 import com.universe.music.ui.PageScreen
+import com.universe.music.ui.Page
 import com.universe.music.ui.PlayerScreen
+import com.universe.music.ui.RecapScreen
 import com.universe.music.ui.SearchScreen
 import com.universe.music.ui.Sheet
 import com.universe.music.ui.Sheets
@@ -98,6 +100,7 @@ private fun App(vm: AppViewModel) {
                 }
             }
         }
+        (vm.pages.lastOrNull() as? Page.Recap)?.let { RecapScreen(vm, it) }
         if (vm.playerOpen) PlayerScreen(vm)
         AccountDrawer(vm)
         Sheets(vm)
