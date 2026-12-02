@@ -1,7 +1,12 @@
 package com.universe.music.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
@@ -80,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,6 +116,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -430,9 +437,25 @@ private fun Cosmos(seed: Int, modifier: Modifier = Modifier, plain: Boolean = fa
 
 @Composable
 private fun SlideBox(content: @Composable ColumnScope.() -> Unit) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(45)
+        entered = true
+    }
+    val slideAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 420),
+        label = "recap-slide-alpha",
+    )
+    val slideOffset by animateFloatAsState(
+        targetValue = if (entered) 0f else 28f,
+        animationSpec = tween(durationMillis = 420),
+        label = "recap-slide-offset",
+    )
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-            .padding(start = 28.dp, end = 28.dp, top = 84.dp, bottom = 84.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 84.dp, bottom = 84.dp)
+            .graphicsLayer { alpha = slideAlpha; translationY = slideOffset * density },
         content = content,
     )
 }
@@ -456,6 +479,21 @@ private fun Heading(text: String, modifier: Modifier = Modifier, center: Boolean
 @Composable
 private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
     val yearly = r.kind == RecapKind.Yearly
+    var coverEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(100)
+        coverEntered = true
+    }
+    val coverAlpha by animateFloatAsState(
+        targetValue = if (coverEntered) 1f else 0f,
+        animationSpec = tween(durationMillis = 850),
+        label = "recap-cover-alpha",
+    )
+    val coverScale by animateFloatAsState(
+        targetValue = if (coverEntered) 1f else 0.94f,
+        animationSpec = tween(durationMillis = 850),
+        label = "recap-cover-scale",
+    )
     Box(Modifier.fillMaxSize()) {
         Image(
             painterResource(R.drawable.art_splash), null,
@@ -469,10 +507,15 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
         )
         Image(
             painterResource(R.drawable.art_mascot), null,
-            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 112.dp).size(if (yearly) 238.dp else 210.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 112.dp)
+                .size(if (yearly) 238.dp else 210.dp)
+                .graphicsLayer { alpha = coverAlpha; scaleX = coverScale; scaleY = coverScale; translationY = (1f - coverAlpha) * 24.dp.toPx() },
             contentScale = ContentScale.Fit,
         )
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 26.dp, end = 24.dp, top = 116.dp)) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(start = 26.dp, end = 24.dp, top = 116.dp)
+                .graphicsLayer { alpha = coverAlpha; translationY = (1f - coverAlpha) * 32.dp.toPx() },
+        ) {
             Logo()
             Spacer(Modifier.height(24.dp))
             Text(
@@ -612,7 +655,26 @@ private fun subtitleRight(t: RankedTrack): String = if (t.plays > 0) "${t.plays}
 
 @Composable
 private fun RankRow(rank: Int, art: String?, title: String, subtitle: String, right: String?, round: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    var rowEntered by remember(title, rank) { mutableStateOf(false) }
+    LaunchedEffect(title, rank) {
+        delay(rank * 75L)
+        rowEntered = true
+    }
+    val rowAlpha by animateFloatAsState(
+        targetValue = if (rowEntered) 1f else 0f,
+        animationSpec = tween(durationMillis = 350),
+        label = "recap-rank-alpha-$rank",
+    )
+    val rowOffset by animateFloatAsState(
+        targetValue = if (rowEntered) 0f else 18f,
+        animationSpec = tween(durationMillis = 350),
+        label = "recap-rank-offset-$rank",
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            .graphicsLayer { alpha = rowAlpha; translationX = rowOffset * density },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text("$rank", Modifier.width(28.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
         if (round) {
             androidx.compose.foundation.layout.Box(Modifier.size(52.dp).clip(CircleShape).border(2.dp, Glow, CircleShape)) {
@@ -709,9 +771,20 @@ private fun SummarySlide(
     count: Int, current: Int, onShare: () -> Unit, onSeeAll: () -> Unit,
 ) {
     val shape = RoundedCornerShape(26.dp)
+    var summaryEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(90)
+        summaryEntered = true
+    }
+    val summaryAlpha by animateFloatAsState(
+        targetValue = if (summaryEntered) 1f else 0f,
+        animationSpec = tween(durationMillis = 500),
+        label = "recap-summary-alpha",
+    )
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 64.dp, bottom = 8.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .graphicsLayer { alpha = summaryAlpha; translationY = (1f - summaryAlpha) * 20.dp.toPx() },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -846,8 +919,24 @@ private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit
 @Composable
 private fun ThanksSlide(r: RecapReport, busy: Boolean, onShare: () -> Unit, onSave: () -> Unit) {
     val yearly = r.kind == RecapKind.Yearly
+    var finaleEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(120)
+        finaleEntered = true
+    }
+    val finaleAlpha by animateFloatAsState(
+        targetValue = if (finaleEntered) 1f else 0f,
+        animationSpec = tween(durationMillis = 900),
+        label = "recap-finale-alpha",
+    )
+    val finaleScale by animateFloatAsState(
+        targetValue = if (finaleEntered) 1f else 0.96f,
+        animationSpec = tween(durationMillis = 900),
+        label = "recap-finale-scale",
+    )
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 90.dp, bottom = 16.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 90.dp, bottom = 16.dp)
+            .graphicsLayer { alpha = finaleAlpha; scaleX = finaleScale; scaleY = finaleScale },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Logo()
