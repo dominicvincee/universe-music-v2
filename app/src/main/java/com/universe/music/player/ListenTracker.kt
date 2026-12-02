@@ -3,6 +3,7 @@ package com.universe.music.player
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import com.universe.music.data.Listen
+import com.universe.music.data.Cloud
 import com.universe.music.data.ListenLog
 import com.universe.music.data.Store
 import com.universe.music.source.Track
@@ -30,6 +31,7 @@ class ListenTracker {
     }
 
     private fun begin() {
+        if (Cloud.account == null) return
         segmentStart = SystemClock.elapsedRealtime()
         segmentWall = System.currentTimeMillis()
     }
@@ -39,7 +41,7 @@ class ListenTracker {
         val ms = SystemClock.elapsedRealtime() - segmentStart
         segmentStart = 0L
         val t = track ?: return
-        if (ms < 1000 || Store.privateSession) return
+        if (ms < 1000 || Store.privateSession || Cloud.account == null) return
         ListenLog.append(Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl))
     }
 }
