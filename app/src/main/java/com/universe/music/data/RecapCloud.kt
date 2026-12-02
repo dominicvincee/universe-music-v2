@@ -19,8 +19,11 @@ object RecapCloud {
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("listens")
 
     suspend fun append(listen: Listen, expectedUid: String) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-        if (uid != expectedUid) return
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: throw IllegalStateException("Firebase Authentication SDK belum memiliki sesi login. Keluar lalu login kembali.")
+        if (uid != expectedUid) {
+            throw IllegalStateException("UID Firebase berbeda dari akun aplikasi. Keluar lalu login kembali.")
+        }
         withContext(Dispatchers.IO) {
             val fields = hashMapOf<String, Any>(
                 "at" to listen.at,
@@ -32,7 +35,11 @@ object RecapCloud {
             )
             listen.thumb?.let { fields["thumb"] = it }
             // Deterministic ID avoids duplicate records when the same segment is retried.
+            Log.i("RecapCloud", "Mengantrekan riwayat lagu: uid=$uid, title=${listen.title}, ms=${listen.ms}")
             listens(uid).document("${listen.at}_${listen.key}").set(fields)
+                .addOnSuccessListener {
+                    Log.i("RecapCloud", "Riwayat lagu terkonfirmasi tersimpan: uid=$uid, title=${listen.title}")
+                }
                 .addOnFailureListener { error ->
                     Log.e("RecapCloud", "Gagal menyimpan riwayat untuk UID $uid", error)
                 }
