@@ -175,7 +175,7 @@ fun RecapHubScreen(vm: AppViewModel) {
         val months = RecapStats.months(data, zone)
         val years = RecapStats.years(data, zone)
         item {
-            HubCard(Icons.Filled.CalendarMonth, "Monthly Recap", "Ringkasan musik kamu selama sebulan terakhir.")
+            HubCard(Icons.Filled.CalendarMonth, "Monthly Recap", "Ringkasan musik kamu untuk bulan yang dipilih.")
             PeriodRow(
                 empty = "Belum ada lagu tercatat. Putar lagu dulu, nanti ringkasannya muncul di sini.",
                 labels = months.map { "${RecapText.months[it.monthValue - 1]} ${it.year}" },
