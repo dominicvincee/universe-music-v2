@@ -20,6 +20,7 @@ class ListenTracker {
     private var playKey = 0L
     private var segmentStart = 0L
     private var segmentWall = 0L
+    private var segmentUid: String? = null
 
     fun onItem(item: MediaItem?, playing: Boolean) {
         flush()
@@ -38,6 +39,7 @@ class ListenTracker {
 
     private fun begin() {
         if (Cloud.account == null) return
+        segmentUid = Cloud.account?.uid ?: return
         segmentStart = SystemClock.elapsedRealtime()
         segmentWall = System.currentTimeMillis()
     }
@@ -46,8 +48,10 @@ class ListenTracker {
         if (segmentStart == 0L) return
         val ms = SystemClock.elapsedRealtime() - segmentStart
         segmentStart = 0L
+        val ownerUid = segmentUid
+        segmentUid = null
         val t = track ?: return
-        if (ms < 1000 || Store.privateSession || Cloud.account == null) return
+        if (ms < 1000 || Store.privateSession || Cloud.account?.uid == null || Cloud.account?.uid != ownerUid) return
         val listen = Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl)
         recapWriteScope.launch { runCatching { RecapCloud.append(listen) } }
     }
