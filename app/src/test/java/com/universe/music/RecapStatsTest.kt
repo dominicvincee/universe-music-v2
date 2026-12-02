@@ -49,7 +49,7 @@ class RecapStatsTest {
         val r = RecapStats.compute(all, RecapKind.Yearly, 2026, 0, utc)!!
         assertEquals(90 * minute, r.totalMs)
         assertEquals("Turun 50%", RecapText.delta(r)!!.first)
-        assertEquals("tahun lalu", RecapText.delta(r)!!.second)
+        assertEquals("dari tahun lalu", RecapText.delta(r)!!.second)
         assertEquals(60 * minute, r.monthMs[0])
         assertEquals(30 * minute, r.monthMs[11])
     }
