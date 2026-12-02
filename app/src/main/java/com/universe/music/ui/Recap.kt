@@ -95,7 +95,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.universe.music.R
 import com.universe.music.data.Cloud
-import com.universe.music.data.ListenLog
+import com.universe.music.data.RecapCloud
 import com.universe.music.data.Listen
 import com.universe.music.data.RankedArtist
 import com.universe.music.data.RankedTrack
@@ -153,7 +153,13 @@ fun RecapHubScreen(vm: AppViewModel) {
     }
     var listens by remember { mutableStateOf<List<Listen>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { listens = ListenLog.readAll() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Cloud.account?.uid) {
+        listens = runCatching { RecapCloud.readAll() }.getOrElse {
+            vm.message = "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
+            emptyList()
+        }
+    }
     val zone = remember { ZoneId.systemDefault() }
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -193,10 +199,17 @@ fun RecapHubScreen(vm: AppViewModel) {
             text = { Text("Semua riwayat dengar untuk Recap dan Wrapped akan dihapus dari HP ini. Ini tidak bisa dibatalkan.") },
             confirmButton = {
                 TextButton({
-                    ListenLog.clear()
-                    listens = emptyList()
-                    confirmClear = false
-                    vm.message = "Data Recap dihapus"
+                    scope.launch {
+                        try {
+                            RecapCloud.clearCurrentAccount()
+                            listens = RecapCloud.readAll()
+                            vm.message = "Data Recap akun ini dihapus"
+                        } catch (e: Exception) {
+                            vm.message = "Gagal menghapus Recap. Coba lagi saat koneksi tersedia."
+                        } finally {
+                            confirmClear = false
+                        }
+                    }
                 }) { Text("Hapus", color = Pink) }
             },
             dismissButton = { TextButton({ confirmClear = false }) { Text("Batal") } },
@@ -262,7 +275,14 @@ fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
     var loaded by remember(page) { mutableStateOf(false) }
     LaunchedEffect(page) {
         val zone = ZoneId.systemDefault()
-        val all = if (page.sample) RecapSample.listens(System.currentTimeMillis(), zone) else ListenLog.readAll()
+        val all = if (page.sample) {
+            RecapSample.listens(System.currentTimeMillis(), zone)
+        } else {
+            runCatching { RecapCloud.readAll() }.getOrElse {
+                vm.message = "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
+                emptyList()
+            }
+        }
         report = withContext(Dispatchers.Default) { RecapStats.compute(all, page.kind, page.year, page.month, zone) }
         loaded = true
     }
