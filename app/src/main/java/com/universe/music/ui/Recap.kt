@@ -342,7 +342,12 @@ private fun Story(vm: AppViewModel, r: RecapReport, sample: Boolean) {
 
     val plain = order[pager.currentPage] in setOf(Slide.Songs, Slide.Artists, Slide.Weekday, Slide.Month)
     Box(Modifier.fillMaxSize()) {
-        Crossfade(plain, label = "recap-bg") { Cosmos(seed = r.year * 13 + r.month, plain = it) }
+        // Setiap bab punya palet dan pola bintang sendiri; crossfade saat pengguna berpindah slide.
+        Crossfade(pager.currentPage, label = "recap-bg-by-slide", animationSpec = tween(650)) { page ->
+            val slide = order.getOrNull(page)
+            val isPlain = slide in setOf(Slide.Songs, Slide.Artists, Slide.Weekday, Slide.Month)
+            Cosmos(seed = r.year * 13 + r.month + page * 97, plain = isPlain)
+        }
         HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
             AnimatedVisibility(
                 visible = pager.currentPage == index,
@@ -502,67 +507,54 @@ private fun Heading(text: String, modifier: Modifier = Modifier, center: Boolean
 private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
     val yearly = r.kind == RecapKind.Yearly
     var coverEntered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(100)
-        coverEntered = true
-    }
-    val coverAlpha by animateFloatAsState(
-        targetValue = if (coverEntered) 1f else 0f,
-        animationSpec = tween(durationMillis = 850),
-        label = "recap-cover-alpha",
-    )
-    val coverScale by animateFloatAsState(
-        targetValue = if (coverEntered) 1f else 0.94f,
-        animationSpec = tween(durationMillis = 850),
-        label = "recap-cover-scale",
-    )
+    LaunchedEffect(Unit) { delay(90); coverEntered = true }
+    val coverAlpha by animateFloatAsState(if (coverEntered) 1f else 0f, tween(900), label = "cover-alpha")
+    val coverScale by animateFloatAsState(if (coverEntered) 1f else 0.9f, tween(1000), label = "cover-scale")
     Box(Modifier.fillMaxSize()) {
-        Image(
-            painterResource(R.drawable.art_splash), null,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp).fillMaxWidth().height(390.dp),
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.BottomCenter,
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(500.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA17064B), Color(0xFF070316)))),
-        )
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.linearGradient(listOf(Color(0xFF08051B), Color(0xFF24105D), Color(0xFF09051A))))
+            val c = Offset(size.width * 0.74f, size.height * 0.43f)
+            val radius = size.minDimension * 0.43f
+            drawCircle(Brush.radialGradient(listOf(Color(0xAA8D42FF), Color(0x443E9BFF), Color.Transparent), c, radius), radius, c)
+            drawCircle(Brush.horizontalGradient(listOf(Teal, Violet, Pink)), radius * 0.72f, c, alpha = 0.58f, style = Stroke(1.6.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = 0.24f), radius * 0.88f, c, style = Stroke(1.dp.toPx()))
+            for (i in 0..24) {
+                val x = ((i * 37) % 101) / 100f * size.width
+                val y = ((i * 61 + 17) % 97) / 100f * size.height
+                drawCircle(Color.White.copy(alpha = 0.25f + (i % 4) * 0.12f), (1 + i % 3).dp.toPx(), Offset(x, y))
+            }
+        }
         Image(
             painterResource(R.drawable.art_mascot), null,
-            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 112.dp)
-                .size(if (yearly) 238.dp else 210.dp)
-                .graphicsLayer { alpha = coverAlpha; scaleX = coverScale; scaleY = coverScale; translationY = (1f - coverAlpha) * 24.dp.toPx() },
+            Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 116.dp)
+                .size(if (yearly) 280.dp else 250.dp)
+                .graphicsLayer { alpha = coverAlpha; scaleX = coverScale; scaleY = coverScale; translationY = (1f - coverAlpha) * 32.dp.toPx() },
             contentScale = ContentScale.Fit,
         )
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(start = 26.dp, end = 24.dp, top = 116.dp)
-                .graphicsLayer { alpha = coverAlpha; translationY = (1f - coverAlpha) * 32.dp.toPx() },
+            Modifier.fillMaxSize().statusBarsPadding().padding(start = 26.dp, end = 22.dp, top = 106.dp)
+                .graphicsLayer { alpha = coverAlpha; translationY = (1f - coverAlpha) * 28.dp.toPx() },
         ) {
             Logo()
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(28.dp))
+            Text("YOUR SOUNDTRACK. YOUR UNIVERSE.", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
+            Spacer(Modifier.height(12.dp))
             Text(
-                "Your",
-                style = TextStyle(brush = TitleBrush, fontSize = 30.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Bold),
+                if (yearly) "YEAR IN\nSOUND." else "YOUR\nMUSIC\nUNIVERSE.",
+                style = TextStyle(brush = TitleBrush, fontSize = if (yearly) 49.sp else 47.sp, lineHeight = 46.sp, fontWeight = FontWeight.Black),
+                modifier = Modifier.widthIn(max = 290.dp),
             )
+            Box(
+                Modifier.padding(top = 15.dp).clip(RoundedCornerShape(50)).background(Color(0x663A2178))
+                    .border(1.dp, Color(0xAA8D6BFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(RecapText.periodName(r).uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
             Text(
-                if (yearly) "Yearly\nWrapped" else "Monthly\nRecap",
-                style = TextStyle(brush = TitleBrush, fontSize = 50.sp, lineHeight = 49.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
-                modifier = Modifier.widthIn(max = 270.dp),
-            )
-            Text(
-                RecapText.periodName(r),
-                fontSize = if (yearly) 26.sp else 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Teal,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            Text(
-                if (yearly) "Satu tahun, ribuan cerita, dan jutaan nada yang menemanimu."
-                else "Satu bulan penuh musik, dan kamu menjadikannya lebih istimewa.",
-                color = Lavender,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(top = 12.dp).widthIn(max = 230.dp),
+                if (yearly) "365 hari. Satu soundtrack yang cuma milikmu."
+                else "Setiap lagu menyimpan potongan ceritamu.",
+                color = Lavender, fontSize = 14.sp, lineHeight = 20.sp,
+                modifier = Modifier.padding(top = 13.dp).widthIn(max = 230.dp),
             )
             if (sample) Text("DATA CONTOH", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         }
@@ -570,11 +562,11 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconButton(onStart, Modifier.size(62.dp).clip(CircleShape).background(Lavender)) {
-                Icon(Icons.Filled.PlayArrow, "Mulai", tint = Night, modifier = Modifier.size(36.dp))
+            IconButton(onStart, Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Teal, Lavender, Pink)))) {
+                Icon(Icons.Filled.PlayArrow, "Mulai recap", tint = Night, modifier = Modifier.size(38.dp))
             }
-            Text("Geser untuk memulai", fontSize = 13.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
-            Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White)
+            Text("MULAI PERJALANAN", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, color = Lavender, modifier = Modifier.padding(top = 8.dp))
+            Icon(Icons.Filled.KeyboardArrowDown, null, tint = Teal)
         }
     }
 }
@@ -582,53 +574,64 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
 @Composable
 private fun TotalSlide(r: RecapReport) = SlideBox {
     val yearly = r.kind == RecapKind.Yearly
-    Heading("Total Waktu\nMendengarkan", Modifier.fillMaxWidth(), center = true)
-    Spacer(Modifier.height(18.dp))
-    Text(
-        RecapText.duration(r.totalMs, lines = true),
-        style = TextStyle(brush = NumberBrush, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.ExtraBold),
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Text(RecapText.equivalent(r.totalMs), fontSize = 15.sp, color = Lavender, modifier = Modifier.padding(top = 6.dp))
-    Text(
-        "Dari ${r.songCount} lagu berbeda di ${r.activeDays} hari.",
-        fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp),
-    )
-    Spacer(Modifier.height(14.dp))
-    Glass(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxWidth().height(250.dp)) {
+            val center = Offset(size.width / 2f, size.height * 0.53f)
+            val radius = size.minDimension * 0.58f
+            drawCircle(Brush.radialGradient(listOf(Color(0x885F2BFF), Color(0x3331CFFF), Color.Transparent), center, radius), radius, center)
+            drawCircle(Brush.horizontalGradient(listOf(Teal, Violet, Pink)), radius * 0.76f, center, alpha = 0.5f, style = Stroke(1.4.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = 0.15f), radius * 0.9f, center, style = Stroke(1.dp.toPx()))
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text("KAMU TELAH MENDENGARKAN SELAMA", fontSize = 10.sp, color = Lavender, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(Icons.Filled.Timer, null, tint = Teal, modifier = Modifier.size(26.dp))
-                Text(
-                    RecapText.grouped(r.totalMs / 1000),
-                    style = TextStyle(brush = NumberBrush, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold),
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+            Text("YOUR LISTENING DNA", color = Teal, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (yearly) "A YEAR IN\nYOUR EARS" else "TIME WELL\nSPENT",
+                style = TextStyle(brush = TitleBrush, fontSize = 31.sp, lineHeight = 33.sp, fontWeight = FontWeight.Black),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                RecapText.duration(r.totalMs, lines = true),
+                style = TextStyle(brush = NumberBrush, fontSize = 45.sp, lineHeight = 47.sp, fontWeight = FontWeight.Black),
+                textAlign = TextAlign.Center,
+            )
+            Text(RecapText.equivalent(r.totalMs), fontSize = 14.sp, color = Lavender, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glass(Modifier.weight(1f)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.MusicNote, null, tint = Teal, modifier = Modifier.size(22.dp))
+                Text(RecapText.grouped(r.songCount.toLong()), fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color.White)
+                Text("LAGU", fontSize = 10.sp, color = Lavender, fontWeight = FontWeight.Bold)
             }
-            Text(if (yearly) "detik sepanjang tahun!" else "detik sepanjang bulan!", fontSize = 13.sp, color = Color.White)
+        }
+        Glass(Modifier.weight(1f)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Headphones, null, tint = Pink, modifier = Modifier.size(22.dp))
+                Text(RecapText.grouped(r.activeDays.toLong()), fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color.White)
+                Text("HARI AKTIF", fontSize = 10.sp, color = Lavender, fontWeight = FontWeight.Bold)
+            }
         }
     }
     Spacer(Modifier.weight(1f))
     Image(
         painterResource(if (yearly) R.drawable.art_recap_astronaut else R.drawable.art_recap_headphones), null,
-        Modifier.align(Alignment.End).fillMaxWidth(0.78f).heightIn(max = 210.dp),
+        Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.68f).heightIn(max = 175.dp),
         contentScale = ContentScale.Fit,
     )
-    Spacer(Modifier.height(10.dp))
     val delta = RecapText.delta(r)
     if (delta != null) {
         val up = r.totalMs >= r.previousMs
-        Glass(Modifier.fillMaxWidth(0.82f)) {
+        Glass(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (up) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
-                    null, tint = if (up) Color(0xFF2EE6B8) else Pink, modifier = Modifier.size(36.dp),
-                )
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(delta.first, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(delta.second, color = Dim, fontSize = 13.sp)
+                Icon(if (up) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown, null,
+                    tint = if (up) Color(0xFF2EE6B8) else Pink, modifier = Modifier.size(30.dp))
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text(delta.first, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(delta.second, color = Dim, fontSize = 12.sp)
                 }
             }
         }
