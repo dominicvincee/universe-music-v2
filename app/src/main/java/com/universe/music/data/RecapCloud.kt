@@ -1,6 +1,10 @@
 package com.universe.music.data
 
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -15,6 +19,33 @@ import java.util.concurrent.TimeoutException
  * Riwayat lama listens.tsv sengaja tidak dimigrasikan otomatis karena belum terikat akun.
  */
 object RecapCloud {
+    /** Alasan penulisan terakhir gagal, untuk ditampilkan di halaman Recap (null = tidak ada masalah). */
+    var lastWriteError by mutableStateOf<String?>(null)
+        private set
+
+    private fun codeOf(e: Throwable?): FirebaseFirestoreException.Code? =
+        generateSequence(e) { it.cause }.filterIsInstance<FirebaseFirestoreException>().firstOrNull()?.code
+
+    /** Penjelasan yang bisa ditindaklanjuti, bukan pesan teknis. */
+    fun explain(e: Throwable): String = when (codeOf(e)) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+            "Firestore menolak akses ke users/{uid}/listens. Buka Firebase Console → Firestore Database → Rules, " +
+                "tempel isi firestore.rules dari repo, lalu tekan Publish."
+        FirebaseFirestoreException.Code.NOT_FOUND ->
+            "Database Firestore \"(default)\" belum ada. Buat di Firebase Console → Firestore Database → Create database " +
+                "(ID database harus (default))."
+        FirebaseFirestoreException.Code.UNAUTHENTICATED -> "Sesi Firebase tidak valid. Keluar lalu login lagi."
+        FirebaseFirestoreException.Code.UNAVAILABLE, FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "Belum bisa terhubung ke Firestore. Periksa koneksi internet."
+        else -> e.message ?: e.javaClass.simpleName
+    }
+
+    private fun isConfigProblem(e: Throwable) = codeOf(e) in setOf(
+        FirebaseFirestoreException.Code.PERMISSION_DENIED,
+        FirebaseFirestoreException.Code.NOT_FOUND,
+        FirebaseFirestoreException.Code.UNAUTHENTICATED,
+    )
+
     private fun listens(uid: String) =
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("listens")
 
@@ -39,9 +70,11 @@ object RecapCloud {
             listens(uid).document("${listen.at}_${listen.key}").set(fields)
                 .addOnSuccessListener {
                     Log.i("RecapCloud", "Riwayat lagu terkonfirmasi tersimpan: uid=$uid, title=${listen.title}")
+                    lastWriteError = null
                 }
                 .addOnFailureListener { error ->
                     Log.e("RecapCloud", "Gagal menyimpan riwayat untuk UID $uid", error)
+                    lastWriteError = explain(error)
                 }
         }
     }
@@ -50,8 +83,10 @@ object RecapCloud {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return emptyList()
         return withContext(Dispatchers.IO) {
             val snapshot = try {
-                Tasks.await(listens(uid).get())
+                Tasks.await(listens(uid).get(), 20, TimeUnit.SECONDS)
             } catch (e: Exception) {
+                // Masalah Rules/database harus terlihat, jangan disamarkan sebagai "kosong".
+                if (isConfigProblem(e)) throw IllegalStateException(explain(e), e)
                 // When offline, explicitly use previously synchronized Firestore cache.
                 Tasks.await(listens(uid).get(Source.CACHE))
             }
@@ -64,6 +99,26 @@ object RecapCloud {
                 val artist = doc.getString("artist") ?: return@mapNotNull null
                 Listen(at, ms, key, id, title, artist, doc.getString("thumb"))
             }.sortedBy { it.at }
+        }
+    }
+
+    /** Tulis, baca dari server, lalu hapus satu dokumen uji; hasilnya berupa kalimat siap tampil. */
+    suspend fun selfTest(): String {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: return "Firebase belum punya sesi login. Keluar lalu login lagi."
+        return withContext(Dispatchers.IO) {
+            try {
+                val doc = listens(uid).document("_check")
+                Tasks.await(doc.set(mapOf("check" to System.currentTimeMillis())), 15, TimeUnit.SECONDS)
+                Tasks.await(doc.get(Source.SERVER), 15, TimeUnit.SECONDS)
+                Tasks.await(doc.delete(), 15, TimeUnit.SECONDS)
+                lastWriteError = null
+                "Koneksi Recap OK: menulis, membaca, dan menghapus di server berhasil."
+            } catch (e: TimeoutException) {
+                "Tidak ada jawaban dari server dalam 15 detik. Periksa internet, atau database (default) belum dibuat."
+            } catch (e: Exception) {
+                explain(e)
+            }
         }
     }
 

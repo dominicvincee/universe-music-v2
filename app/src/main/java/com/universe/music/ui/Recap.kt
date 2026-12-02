@@ -153,10 +153,16 @@ fun RecapHubScreen(vm: AppViewModel) {
     }
     var listens by remember { mutableStateOf<List<Listen>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Cloud.account?.uid) {
-        listens = runCatching { RecapCloud.readAll() }.getOrElse {
-            vm.message = "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
+        loadError = null
+        listens = try {
+            RecapCloud.readAll()
+        } catch (e: Exception) {
+            loadError = e.message ?: "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
             emptyList()
         }
     }
@@ -172,6 +178,24 @@ fun RecapHubScreen(vm: AppViewModel) {
         val months = RecapStats.months(data, zone)
         val years = RecapStats.years(data, zone)
         item {
+            val problem = loadError ?: RecapCloud.lastWriteError
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                if (com.universe.music.data.Store.privateSession) {
+                    Text("Private session aktif: lagu yang diputar tidak dicatat ke Recap.", color = Pink, fontSize = 13.sp)
+                }
+                if (problem != null) Text(problem, color = Pink, fontSize = 13.sp)
+                Text("Tercatat di akun ini: ${data.size} potongan dengar", color = Dim, fontSize = 12.sp)
+                TextButton({
+                    scope.launch {
+                        testing = true
+                        testResult = RecapCloud.selfTest()
+                        testing = false
+                    }
+                }, enabled = !testing, modifier = Modifier.padding(start = 0.dp)) { Text(if (testing) "Menguji…" else "Tes koneksi Recap") }
+                testResult?.let {
+                    Text(it, fontSize = 13.sp, color = if (it.startsWith("Koneksi Recap OK")) Teal else Pink)
+                }
+            }
             HubCard(Icons.Filled.CalendarMonth, "Monthly Recap", "Ringkasan musik kamu selama sebulan terakhir.")
             PeriodRow(
                 empty = "Belum ada lagu tercatat. Putar lagu dulu, nanti ringkasannya muncul di sini.",
@@ -285,7 +309,7 @@ fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
             RecapSample.listens(System.currentTimeMillis(), zone)
         } else {
             runCatching { RecapCloud.readAll() }.getOrElse {
-                vm.message = "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
+                vm.message = it.message ?: "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
                 emptyList()
             }
         }
