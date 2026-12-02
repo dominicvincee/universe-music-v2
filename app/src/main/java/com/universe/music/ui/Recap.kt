@@ -344,16 +344,24 @@ private fun Story(vm: AppViewModel, r: RecapReport, sample: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Crossfade(plain, label = "recap-bg") { Cosmos(seed = r.year * 13 + r.month, plain = it) }
         HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
-            when (order[index]) {
-                Slide.Cover -> CoverSlide(r, sample) { go(1) }
-                Slide.Total -> TotalSlide(r)
-                Slide.Song -> TopSongSlide(vm, r, sample)
-                Slide.Songs -> TopSongsSlide(r)
-                Slide.Artists -> TopArtistsSlide(r)
-                Slide.Weekday -> WeekdaySlide(r)
-                Slide.Month -> MonthSlide(r)
-                Slide.Summary -> SummarySlide(r, sample, layer, busy, order.size, pager.currentPage, onShare) { go(order.indexOf(Slide.Songs)) }
-                Slide.Thanks -> ThanksSlide(r, busy, onShare, onSave)
+            AnimatedVisibility(
+                visible = pager.currentPage == index,
+                modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(animationSpec = tween(420)) +
+                    slideInVertically(animationSpec = tween(420)) { it / 14 } +
+                    scaleIn(animationSpec = tween(420), initialScale = 0.98f),
+            ) {
+                when (order[index]) {
+                    Slide.Cover -> CoverSlide(r, sample) { go(1) }
+                    Slide.Total -> TotalSlide(r)
+                    Slide.Song -> TopSongSlide(vm, r, sample)
+                    Slide.Songs -> TopSongsSlide(r)
+                    Slide.Artists -> TopArtistsSlide(r)
+                    Slide.Weekday -> WeekdaySlide(r)
+                    Slide.Month -> MonthSlide(r)
+                    Slide.Summary -> SummarySlide(r, sample, layer, busy, order.size, pager.currentPage, onShare) { go(order.indexOf(Slide.Songs)) }
+                    Slide.Thanks -> ThanksSlide(r, busy, onShare, onSave)
+                }
             }
         }
         StoryChrome(vm, r, pager.currentPage, last, sample)
