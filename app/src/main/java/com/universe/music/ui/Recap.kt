@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.universe.music.R
+import com.universe.music.data.Cloud
 import com.universe.music.data.ListenLog
 import com.universe.music.data.Listen
 import com.universe.music.data.RankedArtist
@@ -118,7 +119,37 @@ private val GlassLine = Color(0x808B3DFF)
 /* ---------- Halaman pilihan: bulanan / tahunan ---------- */
 
 @Composable
+private fun RecapLoginRequired(vm: AppViewModel) {
+    Box(Modifier.fillMaxSize().background(Night)) {
+        Cosmos(seed = 2026)
+        Column(
+            Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Login, null, tint = Lavender, modifier = Modifier.size(52.dp))
+            Text("Login diperlukan", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(
+                "Masuk ke akun UNIVERSE MUSIC untuk membuka Monthly Recap dan Yearly Wrapped.",
+                color = Lavender, fontSize = 14.sp, textAlign = TextAlign.Center,
+            )
+            Button(
+                onClick = { vm.open(Page.Login) },
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Text("Login sekarang")
+            }
+            TextButton(onClick = vm::back) { Text("Kembali", color = Lavender) }
+        }
+    }
+}
+
+@Composable
 fun RecapHubScreen(vm: AppViewModel) {
+    if (Cloud.account == null) {
+        RecapLoginRequired(vm)
+        return
+    }
     var listens by remember { mutableStateOf<List<Listen>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { listens = ListenLog.readAll() }
@@ -222,6 +253,10 @@ private fun PeriodRow(empty: String, labels: List<String>, onPick: (Int) -> Unit
 
 @Composable
 fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
+    if (Cloud.account == null) {
+        RecapLoginRequired(vm)
+        return
+    }
     var report by remember(page) { mutableStateOf<RecapReport?>(null) }
     var loaded by remember(page) { mutableStateOf(false) }
     LaunchedEffect(page) {
