@@ -1,6 +1,7 @@
 package com.universe.music.player
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.MediaItem
 import com.universe.music.data.Listen
 import com.universe.music.data.Cloud
@@ -54,6 +55,9 @@ class ListenTracker {
         if (ms < 1000 || Store.privateSession || Cloud.account?.uid == null || Cloud.account?.uid != ownerUid) return
         val listen = Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl)
         val uid = ownerUid ?: return
-        recapWriteScope.launch { runCatching { RecapCloud.append(listen, uid) } }
+        recapWriteScope.launch {
+            runCatching { RecapCloud.append(listen, uid) }
+                .onFailure { error -> Log.e("ListenTracker", "Gagal mencatat sesi lagu ke Recap", error) }
+        }
     }
 }
