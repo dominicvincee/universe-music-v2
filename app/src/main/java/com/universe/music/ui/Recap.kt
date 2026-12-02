@@ -273,7 +273,9 @@ fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
     }
     var report by remember(page) { mutableStateOf<RecapReport?>(null) }
     var loaded by remember(page) { mutableStateOf(false) }
-    LaunchedEffect(page) {
+    LaunchedEffect(page, Cloud.account?.uid) {
+        loaded = false
+        report = null
         val zone = ZoneId.systemDefault()
         val all = if (page.sample) {
             RecapSample.listens(System.currentTimeMillis(), zone)
