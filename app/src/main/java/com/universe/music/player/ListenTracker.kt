@@ -4,9 +4,15 @@ import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import com.universe.music.data.Listen
 import com.universe.music.data.Cloud
-import com.universe.music.data.ListenLog
+import com.universe.music.data.RecapCloud
 import com.universe.music.data.Store
 import com.universe.music.source.Track
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+private val recapWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /** Mengukur waktu lagu benar-benar terdengar (bukan saat jeda atau buffering) untuk Recap. */
 class ListenTracker {
@@ -42,6 +48,7 @@ class ListenTracker {
         segmentStart = 0L
         val t = track ?: return
         if (ms < 1000 || Store.privateSession || Cloud.account == null) return
-        ListenLog.append(Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl))
+        val listen = Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl)
+        recapWriteScope.launch { runCatching { RecapCloud.append(listen) } }
     }
 }
