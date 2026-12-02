@@ -53,6 +53,7 @@ class ListenTracker {
         val t = track ?: return
         if (ms < 1000 || Store.privateSession || Cloud.account?.uid == null || Cloud.account?.uid != ownerUid) return
         val listen = Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl)
-        recapWriteScope.launch { runCatching { RecapCloud.append(listen) } }
+        val uid = ownerUid ?: return
+        recapWriteScope.launch { runCatching { RecapCloud.append(listen, uid) } }
     }
 }
