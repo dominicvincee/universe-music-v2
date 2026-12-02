@@ -28,7 +28,7 @@ object RecapCloud {
             )
             listen.thumb?.let { fields["thumb"] = it }
             // Deterministic ID avoids duplicate records when the same segment is retried.
-            Tasks.await(listens(uid).document("${listen.at}_${listen.key}").set(fields))
+            listens(uid).document("${listen.at}_${listen.key}").set(fields)
         }
     }
 
@@ -66,7 +66,7 @@ object RecapCloud {
             docs.documents.chunked(400).forEach { chunk ->
                 val batch = FirebaseFirestore.getInstance().batch()
                 chunk.forEach { batch.delete(it.reference) }
-                Tasks.await(batch.commit())
+                batch.commit()
             }
         }
     }
