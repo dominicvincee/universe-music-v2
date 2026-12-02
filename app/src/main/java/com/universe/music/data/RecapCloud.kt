@@ -6,6 +6,8 @@ import com.google.firebase.firestore.Source
 import com.google.android.gms.tasks.Tasks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Riwayat Recap cloud per UID. Firestore SDK mengelola cache offline persisten.
@@ -54,21 +56,30 @@ object RecapCloud {
         }
     }
 
-    suspend fun clearCurrentAccount() {
+    /**
+     * Returns true only when every delete batch is acknowledged by Firestore.
+     * The server read prevents an offline cache from being mistaken for the full account history.
+     * If connectivity drops during a commit, Firestore may keep that write queued locally;
+     * false tells the UI not to claim that server deletion is already complete.
+     */
+    suspend fun clearCurrentAccount(): Boolean {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
             ?: throw IllegalStateException("Login diperlukan untuk menghapus Recap.")
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             val collection = listens(uid)
-            val docs = try {
-                Tasks.await(collection.get())
-            } catch (e: Exception) {
-                Tasks.await(collection.get(Source.CACHE))
-            }
+            val docs = Tasks.await(collection.get(Source.SERVER))
+            var allConfirmed = true
             docs.documents.chunked(400).forEach { chunk ->
                 val batch = FirebaseFirestore.getInstance().batch()
                 chunk.forEach { batch.delete(it.reference) }
-                batch.commit()
+                try {
+                    Tasks.await(batch.commit(), 15, TimeUnit.SECONDS)
+                } catch (e: TimeoutException) {
+                    // The SDK may still sync this queued write after this timeout.
+                    allConfirmed = false
+                }
             }
+            allConfirmed
         }
     }
 }
