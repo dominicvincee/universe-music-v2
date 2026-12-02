@@ -922,8 +922,11 @@ private fun SummarySlide(
             Icon(Icons.Filled.Share, null)
             Text("  Bagikan Recap", fontWeight = FontWeight.Bold)
         }
-        Text("Geser untuk melihat detail lainnya", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        Icon(Icons.Filled.KeyboardArrowDown, null, tint = Color.White)
+        Text("Geser ke kiri / kanan untuk melihat detail lainnya", fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Teal, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = 180f })
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Teal, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -947,10 +950,9 @@ private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit
                 Text(RecapText.periodName(r), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Teal, modifier = Modifier.padding(top = 3.dp))
                 if (sample) Text("DATA CONTOH", fontSize = 10.sp, color = Teal, fontWeight = FontWeight.Bold)
             }
-            Image(
-                painterResource(R.drawable.art_mascot), null,
+            UniverseMusicArtwork(
                 Modifier.align(Alignment.CenterEnd).size(174.dp),
-                contentScale = ContentScale.Fit,
+                variant = 1,
             )
         }
         Box(
