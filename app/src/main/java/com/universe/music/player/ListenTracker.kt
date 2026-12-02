@@ -39,10 +39,15 @@ class ListenTracker {
     }
 
     private fun begin() {
-        if (Cloud.account == null) return
-        segmentUid = Cloud.account?.uid ?: return
+        val account = Cloud.account
+        if (account == null) {
+            Log.w("ListenTracker", "Sesi lagu tidak mulai dicatat: akun aplikasi belum login")
+            return
+        }
+        segmentUid = account.uid
         segmentStart = SystemClock.elapsedRealtime()
         segmentWall = System.currentTimeMillis()
+        Log.i("ListenTracker", "Mulai mencatat sesi lagu untuk UID ${account.uid}, track=${track?.title.orEmpty()}")
     }
 
     fun flush() {
@@ -51,10 +56,24 @@ class ListenTracker {
         segmentStart = 0L
         val ownerUid = segmentUid
         segmentUid = null
-        val t = track ?: return
-        if (ms < 1000 || Store.privateSession || Cloud.account?.uid == null || Cloud.account?.uid != ownerUid) return
+        val t = track ?: run {
+            Log.w("ListenTracker", "Sesi tidak disimpan: track kosong")
+            return
+        }
+        if (ms < 1000) {
+            Log.i("ListenTracker", "Sesi terlalu singkat untuk dicatat: ${ms}ms")
+            return
+        }
+        if (Store.privateSession) {
+            Log.i("ListenTracker", "Sesi tidak disimpan karena Private Session aktif")
+            return
+        }
+        if (ownerUid == null || Cloud.account?.uid != ownerUid) {
+            Log.w("ListenTracker", "Sesi tidak disimpan karena akun berubah/tidak login; ownerUid=$ownerUid currentUid=${Cloud.account?.uid}")
+            return
+        }
         val listen = Listen(segmentWall, ms, playKey, t.id, t.title, t.artist, t.thumbnailUrl)
-        val uid = ownerUid ?: return
+        val uid = ownerUid
         recapWriteScope.launch {
             runCatching { RecapCloud.append(listen, uid) }
                 .onFailure { error -> Log.e("ListenTracker", "Gagal mencatat sesi lagu ke Recap", error) }
