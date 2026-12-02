@@ -146,21 +146,8 @@ fun RecapHubScreen(vm: AppViewModel) {
                 labels = years.map { "$it" },
             ) { vm.open(Page.Recap(RecapKind.Yearly, years[it], 0)) }
         }
-        item {
-            Text(
-                "Dihitung dari lagu yang kamu dengarkan di aplikasi ini, mulai sejak versi ini dipasang. " +
-                    "Lagu dihitung diputar kalau didengar minimal 30 detik. " +
-                    "Private session tidak dicatat, dan datanya hanya ada di HP ini.",
-                color = Dim,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(20.dp),
-            )
-            TextButton({
-                val now = System.currentTimeMillis()
-                val last = YearMonth.from(java.time.Instant.ofEpochMilli(now).atZone(zone)).minusMonths(1)
-                vm.open(Page.Recap(RecapKind.Monthly, last.year, last.monthValue, sample = true))
-            }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Lihat contoh tampilan (data contoh)") }
-            if (data.isNotEmpty()) {
+        if (data.isNotEmpty()) {
+            item {
                 TextButton({ confirmClear = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text("Hapus data Recap", color = Pink)
                 }
