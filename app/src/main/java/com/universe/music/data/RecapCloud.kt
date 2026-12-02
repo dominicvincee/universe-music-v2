@@ -15,8 +15,9 @@ object RecapCloud {
     private fun listens(uid: String) =
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("listens")
 
-    suspend fun append(listen: Listen) {
+    suspend fun append(listen: Listen, expectedUid: String) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (uid != expectedUid) return
         withContext(Dispatchers.IO) {
             val fields = hashMapOf<String, Any>(
                 "at" to listen.at,
