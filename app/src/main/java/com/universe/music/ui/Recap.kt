@@ -196,16 +196,20 @@ fun RecapHubScreen(vm: AppViewModel) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Hapus data Recap?") },
-            text = { Text("Semua riwayat Recap dan Wrapped pada akun cloud ini akan dihapus. Jika perangkat offline, penghapusan akan disinkronkan saat koneksi kembali. Ini tidak bisa dibatalkan.") },
+            text = { Text("Semua riwayat Recap dan Wrapped pada akun cloud ini akan dihapus. Penghapusan perlu mengambil daftar lengkap dari server, jadi perangkat harus terhubung ke internet. Jika koneksi terputus saat penghapusan berlangsung, sinkronisasi mungkin masih tertunda. Ini tidak bisa dibatalkan.") },
             confirmButton = {
                 TextButton({
                     scope.launch {
                         try {
-                            RecapCloud.clearCurrentAccount()
+                            val confirmed = RecapCloud.clearCurrentAccount()
                             listens = RecapCloud.readAll()
-                            vm.message = "Permintaan penghapusan Recap selesai"
+                            vm.message = if (confirmed) {
+                                "Data Recap akun cloud berhasil dihapus."
+                            } else {
+                                "Penghapusan Recap masih menunggu konfirmasi sinkronisasi Firestore."
+                            }
                         } catch (e: Exception) {
-                            vm.message = "Gagal menghapus Recap. Coba lagi saat koneksi tersedia."
+                            vm.message = "Penghapusan Recap belum terkonfirmasi. Periksa koneksi internet lalu coba lagi."
                         } finally {
                             confirmClear = false
                         }
