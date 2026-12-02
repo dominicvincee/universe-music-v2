@@ -196,14 +196,14 @@ fun RecapHubScreen(vm: AppViewModel) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Hapus data Recap?") },
-            text = { Text("Semua riwayat dengar untuk Recap dan Wrapped akan dihapus dari HP ini. Ini tidak bisa dibatalkan.") },
+            text = { Text("Semua riwayat Recap dan Wrapped pada akun cloud ini akan dihapus. Penghapusan memerlukan koneksi internet dan tidak bisa dibatalkan.") },
             confirmButton = {
                 TextButton({
                     scope.launch {
                         try {
                             RecapCloud.clearCurrentAccount()
                             listens = RecapCloud.readAll()
-                            vm.message = "Data Recap akun ini dihapus"
+                            vm.message = "Permintaan penghapusan Recap selesai"
                         } catch (e: Exception) {
                             vm.message = "Gagal menghapus Recap. Coba lagi saat koneksi tersedia."
                         } finally {
