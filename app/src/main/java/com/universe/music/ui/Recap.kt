@@ -187,19 +187,29 @@ fun RecapHubScreen(vm: AppViewModel) {
 
 @Composable
 private fun HubCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    val monthly = title.contains("Monthly", ignoreCase = true)
+    val accent = if (monthly) Pink else Violet
+    val cardShape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(18.dp)).background(GlassFill).border(1.dp, GlassLine, RoundedCornerShape(18.dp))
-            .padding(14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(cardShape)
+            .background(Brush.horizontalGradient(listOf(Color(0xFF21104F), Color(0xFF100927), Color(0xFF080817))))
+            .border(1.dp, Brush.horizontalGradient(listOf(accent, GlassLine, Color(0x3345E6FF))), cardShape)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Violet), Alignment.Center) {
-            Icon(icon, null, tint = Color.White)
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(accent, Violet, Color(0xFF4020A0)))),
+            Alignment.Center,
+        ) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
-        Column(Modifier.padding(start = 14.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text(subtitle, color = Dim, fontSize = 13.sp)
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = Color.White)
+            Text(subtitle, color = Lavender, fontSize = 13.sp, lineHeight = 17.sp)
         }
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = accent, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -467,23 +477,40 @@ private fun CoverSlide(r: RecapReport, sample: Boolean, onStart: () -> Unit) {
 private fun TotalSlide(r: RecapReport) = SlideBox {
     val yearly = r.kind == RecapKind.Yearly
     Heading("Total Waktu\nMendengarkan", Modifier.fillMaxWidth(), center = true)
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(18.dp))
     Text(
         RecapText.duration(r.totalMs, lines = true),
-        style = TextStyle(fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.ExtraBold, color = Color.White),
+        style = TextStyle(brush = NumberBrush, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.ExtraBold),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
     )
-    Text(RecapText.equivalent(r.totalMs), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+    Text(RecapText.equivalent(r.totalMs), fontSize = 15.sp, color = Lavender, modifier = Modifier.padding(top = 6.dp))
     Text(
         "Dari ${r.songCount} lagu berbeda di ${r.activeDays} hari.",
-        fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 6.dp),
+        fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp),
     )
+    Spacer(Modifier.height(14.dp))
+    Glass(Modifier.fillMaxWidth()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Text("KAMU TELAH MENDENGARKAN SELAMA", fontSize = 10.sp, color = Lavender, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Filled.Timer, null, tint = Teal, modifier = Modifier.size(26.dp))
+                Text(
+                    RecapText.grouped(r.totalMs / 1000),
+                    style = TextStyle(brush = NumberBrush, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Text(if (yearly) "detik sepanjang tahun!" else "detik sepanjang bulan!", fontSize = 13.sp, color = Color.White)
+        }
+    }
     Spacer(Modifier.weight(1f))
     Image(
         painterResource(if (yearly) R.drawable.art_recap_astronaut else R.drawable.art_recap_headphones), null,
-        Modifier.align(Alignment.End).fillMaxWidth(0.78f).heightIn(max = 240.dp),
+        Modifier.align(Alignment.End).fillMaxWidth(0.78f).heightIn(max = 210.dp),
         contentScale = ContentScale.Fit,
     )
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
     val delta = RecapText.delta(r)
     if (delta != null) {
         val up = r.totalMs >= r.previousMs
