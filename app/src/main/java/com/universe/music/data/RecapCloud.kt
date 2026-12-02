@@ -1,5 +1,6 @@
 package com.universe.music.data
 
+import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -32,6 +33,9 @@ object RecapCloud {
             listen.thumb?.let { fields["thumb"] = it }
             // Deterministic ID avoids duplicate records when the same segment is retried.
             listens(uid).document("${listen.at}_${listen.key}").set(fields)
+                .addOnFailureListener { error ->
+                    Log.e("RecapCloud", "Gagal menyimpan riwayat untuk UID $uid", error)
+                }
         }
     }
 
