@@ -9,6 +9,7 @@ import com.universe.music.R
 import com.universe.music.source.Track
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,19 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class Account(val uid: String, val email: String, val name: String)
+
+/** Isi pustaka (playlist dan folder) di akun, tersimpan sebagai teks JSON. */
+data class CloudLibrary(val playlists: String, val folders: String, val deleted: String)
+
+/** Ringkasan playlist publik untuk hasil pencarian. */
+data class PublicPlaylist(
+    val id: String,
+    val ownerId: String,
+    val ownerName: String,
+    val name: String,
+    val trackCount: Int,
+    val cover: String?,
+)
 
 data class SharedPlaylist(val code: String, val ownerName: String, val name: String, val tracks: List<Track>)
 
@@ -115,6 +129,129 @@ object Cloud {
 
     private fun string(value: String) = JSONObject().put("stringValue", value)
 
+    private fun integer(value: Long) = JSONObject().put("integerValue", value.toString())
+
+    private suspend fun docRequest(path: String): Request.Builder = Request.Builder()
+        .url("https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/$path")
+        .header("Authorization", "Bearer ${token()}")
+
+    private fun fail(code: Int, json: JSONObject): Nothing =
+        throw CloudException(describe(code, json.optJSONObject("error")?.optString("message").orEmpty()))
+
+    /** Pustaka milik akun ini, atau null kalau belum pernah disimpan. */
+    suspend fun getLibrary(): CloudLibrary? {
+        val user = account ?: throw CloudException("Sign in first")
+        val (code, text) = call(docRequest("libraries/${user.uid}").get().build())
+        val json = runCatching { JSONObject(text.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+        if (code == 404) return null
+        if (code !in 200..299) fail(code, json)
+        val fields = json.optJSONObject("fields") ?: return null
+        fun value(key: String) = fields.optJSONObject(key)?.optString("stringValue").orEmpty()
+        return CloudLibrary(value("playlists"), value("folders"), value("deleted"))
+    }
+
+    suspend fun putLibrary(library: CloudLibrary) {
+        val user = account ?: throw CloudException("Sign in first")
+        if (library.playlists.length + library.folders.length + library.deleted.length > 900_000) {
+            throw CloudException("Your library is too large to sync")
+        }
+        val fields = JSONObject()
+            .put("playlists", string(library.playlists))
+            .put("folders", string(library.folders))
+            .put("deleted", string(library.deleted))
+            .put("updatedAt", integer(System.currentTimeMillis()))
+        val body = JSONObject().put("fields", fields).toString().toRequestBody(JSON)
+        send(docRequest("libraries/${user.uid}").patch(body).build())
+    }
+
+    /** Membuat atau memperbarui playlist publik; id dokumen diawali uid pemilik. */
+    suspend fun publishPublic(playlist: Playlist, ownerName: String) {
+        val user = account ?: throw CloudException("Sign in first")
+        val shared = playlist.tracks.filterNot { LocalMusic.isLocal(it.id) }
+        val tracks = JSONArray(
+            shared.map {
+                JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)
+                    .put("thumb", it.thumbnailUrl.orEmpty())
+            },
+        ).toString()
+        if (tracks.length > 200_000) throw CloudException("This playlist is too large to make public")
+        val fields = JSONObject()
+            .put("ownerId", string(user.uid))
+            .put("ownerName", string(ownerName.ifBlank { "Listener" }.take(80)))
+            .put("name", string(playlist.name.take(120)))
+            .put("nameLower", string(playlist.name.take(120).lowercase(Locale.ROOT)))
+            .put("trackCount", integer(shared.size.toLong()))
+            .put("cover", string(shared.firstOrNull()?.thumbnailUrl.orEmpty().take(500)))
+            .put("tracks", string(tracks))
+            .put("updatedAt", integer(System.currentTimeMillis()))
+        val body = JSONObject().put("fields", fields).toString().toRequestBody(JSON)
+        send(docRequest("publicPlaylists/${user.uid}_${playlist.id}").patch(body).build())
+    }
+
+    suspend fun unpublishPublic(playlistId: String) {
+        val user = account ?: throw CloudException("Sign in first")
+        val (code, text) = call(docRequest("publicPlaylists/${user.uid}_$playlistId").delete().build())
+        if (code == 404 || code in 200..299) return
+        fail(code, runCatching { JSONObject(text) }.getOrDefault(JSONObject()))
+    }
+
+    /** Cari playlist publik berdasarkan awal judul (tanpa membedakan huruf besar/kecil). */
+    suspend fun searchPublic(query: String): List<PublicPlaylist> {
+        val q = query.trim().lowercase(Locale.ROOT).take(100)
+        if (q.isEmpty()) return emptyList()
+        fun filter(op: String, value: String) = JSONObject().put(
+            "fieldFilter",
+            JSONObject().put("field", JSONObject().put("fieldPath", "nameLower")).put("op", op).put("value", string(value)),
+        )
+        val structured = JSONObject()
+            .put("from", JSONArray().put(JSONObject().put("collectionId", "publicPlaylists")))
+            .put(
+                "where",
+                JSONObject().put(
+                    "compositeFilter",
+                    JSONObject().put("op", "AND")
+                        .put("filters", JSONArray().put(filter("GREATER_THAN_OR_EQUAL", q)).put(filter("LESS_THAN_OR_EQUAL", q + "\uf8ff"))),
+                ),
+            )
+            .put("limit", 20)
+        val body = JSONObject().put("structuredQuery", structured).toString().toRequestBody(JSON)
+        val request = Request.Builder()
+            .url("https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents:runQuery")
+            .header("Authorization", "Bearer ${token()}")
+            .post(body)
+            .build()
+        val (code, text) = call(request)
+        if (code !in 200..299) fail(code, runCatching { JSONObject(text.trim().removePrefix("[").removeSuffix("]")) }.getOrDefault(JSONObject()))
+        val array = runCatching { JSONArray(text) }.getOrDefault(JSONArray())
+        val me = account?.uid
+        return (0 until array.length()).mapNotNull { i ->
+            val doc = array.getJSONObject(i).optJSONObject("document") ?: return@mapNotNull null
+            val f = doc.optJSONObject("fields") ?: return@mapNotNull null
+            fun s(k: String) = f.optJSONObject(k)?.optString("stringValue").orEmpty()
+            val owner = s("ownerId")
+            if (owner == me) return@mapNotNull null
+            PublicPlaylist(
+                id = doc.getString("name").substringAfterLast('/'),
+                ownerId = owner,
+                ownerName = s("ownerName").ifBlank { "Listener" },
+                name = s("name"),
+                trackCount = f.optJSONObject("trackCount")?.optString("integerValue")?.toIntOrNull() ?: 0,
+                cover = s("cover").ifEmpty { null },
+            )
+        }
+    }
+
+    suspend fun fetchPublic(id: String): SharedPlaylist {
+        val fields = send(docRequest("publicPlaylists/$id").get().build()).getJSONObject("fields")
+        fun value(key: String) = fields.getJSONObject(key).getString("stringValue")
+        val array = JSONArray(value("tracks"))
+        val tracks = List(array.length()) {
+            val t = array.getJSONObject(it)
+            Track(t.getString("id"), t.getString("title"), t.getString("artist"), t.optString("thumb").ifEmpty { null })
+        }
+        return SharedPlaylist(id, value("ownerName"), value("name"), tracks)
+    }
+
     private suspend fun authorized(code: String): Request.Builder {
         if (!code.matches(Regex("[A-Z0-9]{12}"))) throw CloudException("That code isn't valid")
         val token = token()
@@ -170,15 +307,20 @@ object Cloud {
         expiresAt = System.currentTimeMillis() + (seconds.toLong() - 60) * 1000
     }
 
-    private suspend fun send(request: Request): JSONObject {
+    /** Mengirim permintaan; hanya gagal kalau tidak ada koneksi. Kode HTTP diperiksa pemanggil. */
+    private suspend fun call(request: Request): Pair<Int, String> {
         if (!configured) throw CloudException("Online accounts aren't set up yet")
-        val (code, text) = withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             try {
                 client.newCall(request).execute().use { it.code to it.body.string() }
             } catch (e: IOException) {
                 throw CloudException("No connection. Try again.")
             }
         }
+    }
+
+    private suspend fun send(request: Request): JSONObject {
+        val (code, text) = call(request)
         val json = runCatching { JSONObject(text.ifBlank { "{}" }) }.getOrDefault(JSONObject())
         if (code in 200..299) return json
         throw CloudException(describe(code, json.optJSONObject("error")?.optString("message").orEmpty()))
@@ -193,6 +335,7 @@ object Cloud {
         reason.startsWith("TOO_MANY_ATTEMPTS") -> "Too many attempts. Try again later."
         reason.startsWith("TOKEN_EXPIRED") || reason.startsWith("INVALID_REFRESH_TOKEN") ||
             reason.startsWith("USER_NOT_FOUND") || reason.startsWith("USER_DISABLED") -> SESSION_EXPIRED
+        code == 400 && (reason.contains("too large", true) || reason.contains("exceeds", true)) -> "Your library is too large to sync"
         code == 404 -> "Playlist not found"
         code == 403 -> "Access denied. Check the Firestore rules."
         else -> "Server error ($code)"

@@ -92,14 +92,14 @@ fun LoginScreen(vm: AppViewModel) {
 }
 
 @Composable
-fun SharedScreen(vm: AppViewModel, code: String) {
-    LaunchedEffect(code) { vm.loadShared(code) }
+fun SharedScreen(vm: AppViewModel, code: String, public: Boolean = false) {
+    LaunchedEffect(code) { vm.loadShared(code, public) }
     val state = vm.shared
     val playlist = state.playlist?.takeIf { it.code == code }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             TopBar(vm, playlist?.name ?: "Shared playlist")
-            StateNotice(Loadable(loading = state.loading, error = state.error)) { vm.loadShared(code) }
+            StateNotice(Loadable(loading = state.loading, error = state.error)) { vm.loadShared(code, public) }
             if (playlist != null) {
                 Text(
                     "By ${playlist.ownerName} • ${playlist.tracks.size} songs",

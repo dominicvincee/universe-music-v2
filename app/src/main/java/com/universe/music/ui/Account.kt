@@ -200,8 +200,7 @@ fun SettingsScreen(vm: AppViewModel, showBack: Boolean = true) {
                     MenuRow(Icons.AutoMirrored.Filled.Login, "Sign in", "Share playlists with friends") { vm.open(Page.Login) }
                 } else {
                     MenuRow(Icons.AutoMirrored.Filled.Logout, "Logout", account.email, Pink) {
-                        Cloud.signOut()
-                        vm.message = "Signed out"
+                        vm.signOut()
                     }
                 }
                 MenuRow(Icons.Filled.AutoAwesome, "Recap & Wrapped", "Ringkasan musik bulanan dan tahunan") { vm.open(Page.RecapHub) }

@@ -4,6 +4,8 @@ import com.universe.music.data.RecapKind
 import com.universe.music.data.LocalMusic
 import com.universe.music.data.Cloud
 import com.universe.music.data.CloudException
+import com.universe.music.data.Library
+import com.universe.music.data.PublicPlaylist
 import com.universe.music.data.SharedPlaylist
 import android.app.Application
 import android.content.ComponentName
@@ -45,7 +47,7 @@ sealed interface Page {
     data object Offline : Page
     data object RecapHub : Page
     data class Recap(val kind: RecapKind, val year: Int, val month: Int, val sample: Boolean = false) : Page
-    data class Shared(val code: String) : Page
+    data class Shared(val code: String, val public: Boolean = false) : Page
     data class FolderPage(val id: String) : Page
     data class Results(val title: String, val query: String) : Page
 }
@@ -118,6 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             player = controller
             sync(controller)
         }, ContextCompat.getMainExecutor(app))
+        syncLibrary()
     }
 
     private fun sync(p: Player) {
@@ -260,17 +263,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Cloud.signIn(email.trim(), password)
         leaveLogin()
         message = "Signed in"
+        syncLibrary()
     }
 
     fun signUp(name: String, email: String, password: String) = online {
         Cloud.signUp(name.trim(), email.trim(), password)
         leaveLogin()
         message = "Account created"
+        syncLibrary()
     }
 
     fun resetPassword(email: String) = online {
         Cloud.resetPassword(email.trim())
         message = "If that email is registered, a reset link is on its way"
+    }
+
+    /** Gabungkan playlist di HP dengan akun; gagal tidak mengganggu login. */
+    fun syncLibrary() {
+        if (Cloud.account == null) return
+        viewModelScope.launch {
+            try {
+                Library.sync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CloudException) {
+                message = "Playlists not synced: ${e.message}"
+            } catch (e: Exception) {
+                message = "Playlists not synced"
+            }
+        }
+    }
+
+    /** Unggah dulu supaya tidak ada yang hilang, baru keluar dan kosongkan playlist di HP. */
+    fun signOut() = online {
+        try {
+            Library.push()
+        } catch (e: CloudException) {
+            message = "Couldn't save your playlists (${e.message}). Connect and try again."
+            return@online
+        }
+        Cloud.signOut()
+        Library.reset()
+        Store.clearLibrary()
+        publicResults = emptyList()
+        message = "Signed out"
+    }
+
+    fun setPublic(id: String, value: Boolean) {
+        if (value && Cloud.account == null) {
+            message = "Sign in to make playlists public"
+            open(Page.Login)
+            return
+        }
+        Store.setPublic(id, value)
+        message = if (value) "Playlist is public" else "Playlist is private"
     }
 
     private fun leaveLogin() {
@@ -332,12 +378,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadShared(code: String) {
+    fun loadShared(code: String, public: Boolean = false) {
         sharedJob?.cancel()
         shared = SharedState(loading = true)
         sharedJob = viewModelScope.launch {
             shared = try {
-                SharedState(playlist = Cloud.fetch(code))
+                SharedState(playlist = if (public) Cloud.fetchPublic(code) else Cloud.fetch(code))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CloudException) {
@@ -380,10 +426,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         searchJob?.cancel()
         search = Loadable(loading = true)
         searchJob = viewModelScope.launch { search = fetch(q) }
+        searchPublic(q)
+    }
+
+    /** Playlist publik milik pengguna lain; hanya untuk yang sudah login. */
+    var publicResults by mutableStateOf<List<PublicPlaylist>>(emptyList())
+        private set
+    private var publicJob: Job? = null
+
+    private fun searchPublic(q: String) {
+        publicJob?.cancel()
+        publicResults = emptyList()
+        if (Cloud.account == null) return
+        publicJob = viewModelScope.launch {
+            publicResults = try {
+                Cloud.searchPublic(q)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
     }
 
     fun clearSearch() {
         searchJob?.cancel()
+        publicJob?.cancel()
+        publicResults = emptyList()
         query = ""
         search = Loadable()
     }

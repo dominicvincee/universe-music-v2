@@ -44,6 +44,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -62,6 +63,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -301,6 +303,15 @@ fun SearchScreen(vm: AppViewModel) {
             }
         } else {
             item { StateNotice(vm.search) { run(vm.query) } }
+            if (vm.publicResults.isNotEmpty()) {
+                item { SectionTitle("Playlists") }
+                items(vm.publicResults, key = { it.id }) { p ->
+                    MenuRow(Icons.AutoMirrored.Filled.QueueMusic, p.name, "By ${p.ownerName} • ${p.trackCount} songs") {
+                        vm.open(Page.Shared(p.id, public = true))
+                    }
+                }
+                item { SectionTitle("Songs") }
+            }
             trackList(vm, vm.search.tracks)
         }
         item { Mascot() }
@@ -495,7 +506,7 @@ fun PageScreen(vm: AppViewModel, page: Page) {
         Page.RecapHub -> RecapHubScreen(vm)
         // Recap digambar penuh layar di MainActivity.
         is Page.Recap -> Unit
-        is Page.Shared -> SharedScreen(vm, page.code)
+        is Page.Shared -> SharedScreen(vm, page.code, page.public)
         Page.Profile -> ProfileScreen(vm)
         is Page.Results -> {
             LaunchedEffect(page.query) { vm.loadShelf(page.query, retry = true) }
@@ -570,6 +581,17 @@ private fun PlaylistScreen(vm: AppViewModel, id: String) {
                     }
                     TextButton({ vm.stopSharing(id) }, enabled = !vm.busy) { Text("Stop") }
                 }
+            }
+            Row(Modifier.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Public", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (playlist.isPublic) "Anyone signed in can find this in Search." else "Only you (and people with your share code).",
+                        color = Dim,
+                        fontSize = 12.sp,
+                    )
+                }
+                Switch(playlist.isPublic, { vm.setPublic(id, it) })
             }
             PlayButtons(vm, playlist.tracks)
             if (playlist.tracks.isEmpty()) Hint("This playlist is empty. Open a song's menu (⋮) and choose Add to playlist.")

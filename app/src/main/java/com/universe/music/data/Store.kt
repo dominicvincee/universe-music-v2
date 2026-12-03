@@ -20,6 +20,10 @@ data class Playlist(
     val tracks: List<Track>,
     /** Kode salinan online; null kalau belum pernah dibagikan. */
     val shareCode: String? = null,
+    /** Waktu perubahan terakhir (ms); dipakai saat menggabungkan dengan salinan di akun. */
+    val updatedAt: Long = 0,
+    /** Bisa ditemukan lewat pencarian oleh pengguna lain yang sudah login. */
+    val isPublic: Boolean = false,
 )
 
 data class Folder(val id: String, val name: String)
@@ -110,9 +114,15 @@ object Store {
                     it.optString("folderId").ifEmpty { null },
                     it.getJSONArray("tracks").toTracks(),
                     it.optString("shareCode").ifEmpty { null },
+                    it.optLong("updatedAt"),
+                    it.optBoolean("isPublic"),
                 )
             },
         )
+        readObject("deleted")?.let { o -> o.keys().forEach { k -> deleted[k] = o.optLong(k) } }
+        readObject("publicSynced")?.let { o -> o.keys().forEach { k -> publicSynced[k] = o.optLong(k) } }
+        val r = readArray("publicRemove")
+        publicRemove.addAll(List(r.length()) { r.getString(it) })
     }
 
     fun isLiked(id: String) = liked.any { it.id == id }
@@ -153,22 +163,26 @@ object Store {
     /** Playlist di dalam folder tidak ikut terhapus, hanya dikeluarkan. */
     fun deleteFolder(id: String) {
         folders.removeAll { it.id == id }
+        forget(id)
         playlists.indices.forEach { i ->
-            if (playlists[i].folderId == id) playlists[i] = playlists[i].copy(folderId = null)
+            if (playlists[i].folderId == id) playlists[i] = playlists[i].copy(folderId = null, updatedAt = now())
         }
         saveFolders()
         savePlaylists()
     }
 
     fun createPlaylist(name: String, folderId: String? = null, first: Track? = null): Playlist {
-        val playlist = Playlist(UUID.randomUUID().toString(), name, folderId, listOfNotNull(first))
+        val playlist = Playlist(UUID.randomUUID().toString(), name, folderId, listOfNotNull(first), updatedAt = now())
         playlists.add(0, playlist)
         savePlaylists()
         return playlist
     }
 
     fun deletePlaylist(id: String) {
+        val wasPublic = playlists.firstOrNull { it.id == id }?.isPublic == true
         playlists.removeAll { it.id == id }
+        forget(id)
+        if (wasPublic) markPublicRemove(id, true)
         savePlaylists()
     }
 
@@ -176,7 +190,7 @@ object Store {
 
     /** Menyalin playlist teman ke koleksi sendiri. */
     fun importPlaylist(name: String, tracks: List<Track>): Playlist {
-        val playlist = Playlist(UUID.randomUUID().toString(), name, null, tracks)
+        val playlist = Playlist(UUID.randomUUID().toString(), name, null, tracks, updatedAt = now())
         playlists.add(0, playlist)
         savePlaylists()
         return playlist
@@ -199,26 +213,92 @@ object Store {
     private fun edit(id: String, change: (Playlist) -> Playlist) {
         val i = playlists.indexOfFirst { it.id == id }
         if (i < 0) return
-        playlists[i] = change(playlists[i])
+        playlists[i] = change(playlists[i]).copy(updatedAt = now())
         savePlaylists()
     }
 
-    private fun saveFolders() =
+    private fun saveFolders() {
         save("folders", JSONArray(folders.map { JSONObject().put("id", it.id).put("name", it.name) }))
+        if (!quiet) Library.changed()
+    }
 
-    private fun savePlaylists() = save(
-        "playlists",
-        JSONArray(
-            playlists.map {
-                JSONObject()
-                    .put("id", it.id)
-                    .put("name", it.name)
-                    .put("folderId", it.folderId.orEmpty())
-                    .put("tracks", it.tracks.toJson())
-                    .put("shareCode", it.shareCode.orEmpty())
-            },
-        ),
-    )
+    private fun savePlaylists() {
+        save(
+            "playlists",
+            JSONArray(
+                playlists.map {
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("name", it.name)
+                        .put("folderId", it.folderId.orEmpty())
+                        .put("tracks", it.tracks.toJson())
+                        .put("shareCode", it.shareCode.orEmpty())
+                        .put("updatedAt", it.updatedAt)
+                        .put("isPublic", it.isPublic)
+                },
+            ),
+        )
+        if (!quiet) Library.changed()
+    }
+
+    // ---- Sinkron dengan akun ----
+
+    /** Id playlist/folder yang sudah dihapus, supaya tidak muncul lagi dari perangkat lain. */
+    val deleted = mutableMapOf<String, Long>()
+    val publicSynced = mutableMapOf<String, Long>()
+    val publicRemove = mutableSetOf<String>()
+    private var quiet = false
+
+    private fun now() = System.currentTimeMillis()
+
+    private fun forget(id: String) {
+        deleted[id] = now()
+        prefs.edit().putString("deleted", JSONObject(deleted.toMap()).toString()).apply()
+    }
+
+    private fun readObject(key: String): JSONObject? =
+        runCatching { JSONObject(prefs.getString(key, null) ?: return null) }.getOrNull()
+
+    fun setPublic(id: String, value: Boolean) {
+        edit(id) { it.copy(isPublic = value) }
+        markPublicRemove(id, !value)
+    }
+
+    fun markPublicRemove(id: String, remove: Boolean) {
+        if (remove) publicRemove.add(id) else publicRemove.remove(id)
+        prefs.edit().putString("publicRemove", JSONArray(publicRemove.toList()).toString()).apply()
+    }
+
+    fun markPublicSynced(id: String, at: Long) {
+        publicSynced[id] = at
+        prefs.edit().putString("publicSynced", JSONObject(publicSynced.toMap()).toString()).apply()
+    }
+
+    /** Hasil penggabungan dengan akun; tidak memicu unggahan baru. */
+    fun replaceLibrary(newPlaylists: List<Playlist>, newFolders: List<Folder>, newDeleted: Map<String, Long>) {
+        quiet = true
+        try {
+            deleted.clear(); deleted.putAll(newDeleted)
+            prefs.edit().putString("deleted", JSONObject(deleted.toMap()).toString()).apply()
+            folders.clear(); folders.addAll(newFolders); saveFolders()
+            playlists.clear(); playlists.addAll(newPlaylists); savePlaylists()
+        } finally {
+            quiet = false
+        }
+    }
+
+    /** Dipanggil saat logout: HP tidak menyimpan playlist akun sebelumnya. */
+    fun clearLibrary() {
+        quiet = true
+        try {
+            playlists.clear(); folders.clear()
+            deleted.clear(); publicSynced.clear(); publicRemove.clear()
+            savePlaylists(); saveFolders()
+            prefs.edit().remove("deleted").remove("publicSynced").remove("publicRemove").apply()
+        } finally {
+            quiet = false
+        }
+    }
 
     private fun save(key: String, value: JSONArray) = prefs.edit().putString(key, value.toString()).apply()
 
