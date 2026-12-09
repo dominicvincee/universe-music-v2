@@ -135,5 +135,10 @@ service cloud.firestore {
       allow read: if isModerator();
       allow delete: if isModerator();
     }
+
+    // Riwayat dengar untuk Recap di cloud (fitur di branch recap-cloud-firestore): hanya pemilik akun.
+    match /users/{uid}/listens/{listenId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
   }
 }
