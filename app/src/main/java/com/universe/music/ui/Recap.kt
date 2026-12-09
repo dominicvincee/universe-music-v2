@@ -103,7 +103,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.universe.music.R
 import com.universe.music.data.Cloud
-import com.universe.music.data.ListenLog
+import com.universe.music.data.RecapCloud
 import com.universe.music.data.Listen
 import com.universe.music.data.RankedArtist
 import com.universe.music.data.RankedTrack
@@ -162,7 +162,19 @@ fun RecapHubScreen(vm: AppViewModel) {
     }
     var listens by remember { mutableStateOf<List<Listen>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { listens = ListenLog.readAll() }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Cloud.account?.uid) {
+        loadError = null
+        listens = try {
+            RecapCloud.readAll()
+        } catch (e: Exception) {
+            loadError = e.message ?: "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
+            emptyList()
+        }
+    }
     val zone = remember { ZoneId.systemDefault() }
 
     LazyColumn(Modifier.fillMaxSize()) {
@@ -175,6 +187,24 @@ fun RecapHubScreen(vm: AppViewModel) {
         val months = RecapStats.months(data, zone)
         val years = RecapStats.years(data, zone)
         item {
+            val problem = loadError ?: RecapCloud.lastWriteError
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                if (com.universe.music.data.Store.privateSession) {
+                    Text("Private session aktif: lagu yang diputar tidak dicatat ke Recap.", color = Pink, fontSize = 13.sp)
+                }
+                if (problem != null) Text(problem, color = Pink, fontSize = 13.sp)
+                Text("Tercatat di akun ini: ${data.size} potongan dengar", color = Dim, fontSize = 12.sp)
+                TextButton({
+                    scope.launch {
+                        testing = true
+                        testResult = RecapCloud.selfTest()
+                        testing = false
+                    }
+                }, enabled = !testing, modifier = Modifier.padding(start = 0.dp)) { Text(if (testing) "Menguji…" else "Tes koneksi Recap") }
+                testResult?.let {
+                    Text(it, fontSize = 13.sp, color = if (it.startsWith("Koneksi Recap OK")) Teal else Pink)
+                }
+            }
             HubCard(Icons.Filled.CalendarMonth, "Monthly Recap", "Ringkasan musik kamu untuk bulan yang dipilih.")
             PeriodRow(
                 empty = "Belum ada lagu tercatat. Putar lagu dulu, nanti ringkasannya muncul di sini.",
@@ -199,13 +229,24 @@ fun RecapHubScreen(vm: AppViewModel) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Hapus data Recap?") },
-            text = { Text("Semua riwayat dengar untuk Recap dan Wrapped akan dihapus dari HP ini. Ini tidak bisa dibatalkan.") },
+            text = { Text("Semua riwayat Recap dan Wrapped pada akun cloud ini akan dihapus. Penghapusan perlu mengambil daftar lengkap dari server, jadi perangkat harus terhubung ke internet. Jika koneksi terputus saat penghapusan berlangsung, sinkronisasi mungkin masih tertunda. Ini tidak bisa dibatalkan.") },
             confirmButton = {
                 TextButton({
-                    ListenLog.clear()
-                    listens = emptyList()
-                    confirmClear = false
-                    vm.message = "Data Recap dihapus"
+                    scope.launch {
+                        try {
+                            val confirmed = RecapCloud.clearCurrentAccount()
+                            listens = RecapCloud.readAll()
+                            vm.message = if (confirmed) {
+                                "Data Recap akun cloud berhasil dihapus."
+                            } else {
+                                "Penghapusan Recap masih menunggu konfirmasi sinkronisasi Firestore."
+                            }
+                        } catch (e: Exception) {
+                            vm.message = "Penghapusan Recap belum terkonfirmasi. Periksa koneksi internet lalu coba lagi."
+                        } finally {
+                            confirmClear = false
+                        }
+                    }
                 }) { Text("Hapus", color = Pink) }
             },
             dismissButton = { TextButton({ confirmClear = false }) { Text("Batal") } },
@@ -269,9 +310,18 @@ fun RecapScreen(vm: AppViewModel, page: Page.Recap) {
     }
     var report by remember(page) { mutableStateOf<RecapReport?>(null) }
     var loaded by remember(page) { mutableStateOf(false) }
-    LaunchedEffect(page) {
+    LaunchedEffect(page, Cloud.account?.uid) {
+        loaded = false
+        report = null
         val zone = ZoneId.systemDefault()
-        val all = if (page.sample) RecapSample.listens(System.currentTimeMillis(), zone) else ListenLog.readAll()
+        val all = if (page.sample) {
+            RecapSample.listens(System.currentTimeMillis(), zone)
+        } else {
+            runCatching { RecapCloud.readAll() }.getOrElse {
+                vm.message = it.message ?: "Recap belum bisa dimuat. Periksa koneksi atau login ulang."
+                emptyList()
+            }
+        }
         report = withContext(Dispatchers.Default) { RecapStats.compute(all, page.kind, page.year, page.month, zone) }
         loaded = true
     }

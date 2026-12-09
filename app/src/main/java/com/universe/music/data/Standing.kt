@@ -36,7 +36,12 @@ object Standing {
     /** Hitung ulang dari riwayat di HP, buka badge baru, lalu setor kalau pengguna ikut Top Listener. */
     suspend fun refresh(zone: ZoneId = ZoneId.systemDefault()) {
         val today = LocalDate.now(zone)
-        val listens = ListenLog.readAll()
+        // Recap kini disimpan per akun di cloud; tanpa login hanya ada riwayat lokal lama.
+        val listens = if (Cloud.account != null) {
+            runCatching { RecapCloud.readAll() }.getOrNull() ?: return
+        } else {
+            ListenLog.readAll()
+        }
         val currentMonth = RecapStats.compute(listens, RecapKind.Monthly, today.year, today.monthValue, zone)
         val currentYear = RecapStats.compute(listens, RecapKind.Yearly, today.year, 0, zone)
         var rawMonth = currentMonth?.totalMs ?: 0L

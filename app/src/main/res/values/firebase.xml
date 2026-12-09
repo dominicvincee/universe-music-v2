@@ -3,4 +3,5 @@
 <resources>
     <string name="firebase_api_key" translatable="false">AIzaSyAh-7FXcTJfOc8MGSW63YZF0JpeIGEM--A</string>
     <string name="firebase_project_id" translatable="false">universe-music-8b1bb</string>
+    <string name="firebase_app_id" translatable="false">1:161692191297:android:ca512c972291ea7389d4c0</string>
 </resources>
