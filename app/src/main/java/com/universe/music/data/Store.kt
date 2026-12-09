@@ -46,13 +46,29 @@ object Store {
             prefs.edit().putBoolean("autoplay", value).apply()
         }
 
+    /** Nama bawaan sebelum pengguna memilih namanya sendiri. */
+    const val DEFAULT_NAME = "USER"
+
     private var nameState by mutableStateOf("")
+    private var nameAt = 0L
+    val nameStamp: Long get() = nameAt
+
+    /** Nama profil; langsung disimpan di HP dan diunggah ke akun, jadi ikut muncul saat login lagi. */
     var name: String
         get() = nameState
         set(value) {
             nameState = value
-            prefs.edit().putString("name", value).apply()
+            nameAt = now()
+            prefs.edit().putString("name", value).putLong("nameAt", nameAt).apply()
+            if (!quiet) Library.changed()
         }
+
+    /** Nama dari akun hasil penggabungan; tidak memicu unggahan baru. */
+    fun replaceName(value: String, at: Long) {
+        nameState = value
+        nameAt = at
+        prefs.edit().putString("name", value).putLong("nameAt", at).apply()
+    }
 
     private var photoState by mutableStateOf<String?>(null)
     var photo: String?
@@ -95,6 +111,8 @@ object Store {
     fun init(context: Context) {
         prefs = context.getSharedPreferences("universe", Context.MODE_PRIVATE)
         nameState = prefs.getString("name", "").orEmpty()
+        // Nama dari versi lama belum punya stempel waktu; dianggap lebih tua dari nama mana pun di akun.
+        nameAt = prefs.getLong("nameAt", if (nameState.isNotBlank()) 1L else 0L)
         photoState = prefs.getString("photo", null)
         skipSilenceState = prefs.getBoolean("skipSilence", false)
         privateState = prefs.getBoolean("private", false)
@@ -374,6 +392,9 @@ object Store {
             liked.clear(); likedAt.clear(); likedGone.clear()
             savePlaylists(); saveFolders(); saveLiked()
             creatorState = ""
+            nameState = ""
+            nameAt = 0L
+            prefs.edit().remove("name").remove("nameAt").apply()
             topOptInState = false
             equipped.clear()
             prefs.edit().remove("creatorName").putBoolean("topOptIn", false).remove("equipped").apply()

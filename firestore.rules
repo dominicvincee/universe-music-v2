@@ -27,11 +27,12 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
         && (
-          request.resource.data.keys().hasOnly(['playlists', 'folders', 'deleted', 'liked', 'updatedAt'])
+          request.resource.data.keys().hasOnly(['playlists', 'folders', 'deleted', 'liked', 'profileName', 'nameAt', 'updatedAt'])
           && request.resource.data.playlists is string && request.resource.data.playlists.size() <= 900000
           && request.resource.data.folders is string && request.resource.data.folders.size() <= 50000
           && request.resource.data.deleted is string && request.resource.data.deleted.size() <= 50000
-          && request.resource.data.liked is string && request.resource.data.liked.size() <= 300000);
+          && request.resource.data.liked is string && request.resource.data.liked.size() <= 300000
+          && request.resource.data.get('profileName', '') is string && request.resource.data.get('profileName', '').size() <= 80);
     }
 
     // Playlist publik: semua yang login boleh mencari dan membuka; hanya pemilik yang menulis.

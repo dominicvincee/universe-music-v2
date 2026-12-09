@@ -67,7 +67,7 @@ object Standing {
         role = runCatching { Cloud.getRole(user.uid) }.getOrDefault(role)
         granted = runCatching { Cloud.getGrantedBadges(user.uid) }.getOrDefault(granted)
         if (Store.topOptIn) {
-            val name = Store.creatorName.ifBlank { Store.name.ifBlank { user.name } }
+            val name = Store.creatorName.ifBlank { Store.name.ifBlank { Store.DEFAULT_NAME } }
             if (monthMs > 0) Cloud.putEntry(monthPeriod(today), name, monthMs, currentMonth?.tracks?.firstOrNull()?.track?.thumbnailUrl)
             if (yearMs > 0) Cloud.putEntry(yearPeriod(today), name, yearMs, currentYear?.tracks?.firstOrNull()?.track?.thumbnailUrl)
         }

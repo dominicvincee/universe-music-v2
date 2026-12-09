@@ -24,7 +24,14 @@ import org.json.JSONObject
 data class Account(val uid: String, val email: String, val name: String)
 
 /** Isi pustaka (playlist dan folder) di akun, tersimpan sebagai teks JSON. */
-data class CloudLibrary(val playlists: String, val folders: String, val deleted: String, val liked: String = "")
+data class CloudLibrary(
+    val playlists: String,
+    val folders: String,
+    val deleted: String,
+    val liked: String = "",
+    val profileName: String = "",
+    val nameAt: Long = 0L,
+)
 
 /** Ringkasan playlist publik untuk hasil pencarian. */
 data class PublicPlaylist(
@@ -110,7 +117,7 @@ object Cloud {
         if (tracks.length > 200_000) throw CloudException("This playlist is too large to share")
         val fields = JSONObject()
             .put("ownerId", string(user.uid))
-            .put("ownerName", string(user.name.ifBlank { "Listener" }.take(80)))
+            .put("ownerName", string(Store.name.ifBlank { Store.DEFAULT_NAME }.take(80)))
             .put("name", string(playlist.name.take(120)))
             .put("tracks", string(tracks))
         val body = JSONObject().put("fields", fields).toString().toRequestBody(JSON)
@@ -152,7 +159,8 @@ object Cloud {
         if (code !in 200..299) fail(code, json)
         val fields = json.optJSONObject("fields") ?: return null
         fun value(key: String) = fields.optJSONObject(key)?.optString("stringValue").orEmpty()
-        return CloudLibrary(value("playlists"), value("folders"), value("deleted"), value("liked"))
+        val stamp = fields.optJSONObject("nameAt")?.optString("integerValue")?.toLongOrNull() ?: 0L
+        return CloudLibrary(value("playlists"), value("folders"), value("deleted"), value("liked"), value("profileName"), stamp)
     }
 
     suspend fun putLibrary(library: CloudLibrary) {
@@ -165,6 +173,8 @@ object Cloud {
             .put("folders", string(library.folders))
             .put("deleted", string(library.deleted))
             .put("liked", string(library.liked))
+            .put("profileName", string(library.profileName.take(80)))
+            .put("nameAt", integer(library.nameAt))
             .put("updatedAt", integer(System.currentTimeMillis()))
         val body = JSONObject().put("fields", fields).toString().toRequestBody(JSON)
         send(docRequest("libraries/${user.uid}").patch(body).build())
@@ -183,7 +193,7 @@ object Cloud {
         if (tracks.length > 200_000) throw CloudException("This playlist is too large to make public")
         val fields = JSONObject()
             .put("ownerId", string(user.uid))
-            .put("ownerName", string(ownerName.ifBlank { "Listener" }.take(80)))
+            .put("ownerName", string(ownerName.ifBlank { Store.DEFAULT_NAME }.take(80)))
             .put("name", string(playlist.name.take(120)))
             .put("nameLower", string(playlist.name.take(120).lowercase(Locale.ROOT)))
             .put("keywords", JSONObject().put("arrayValue", JSONObject().put("values", JSONArray(keywords(playlist.name).map { string(it) }))))
@@ -268,7 +278,7 @@ object Cloud {
             PublicPlaylist(
                 id = doc.getString("name").substringAfterLast('/'),
                 ownerId = owner,
-                ownerName = s("ownerName").ifBlank { "Listener" },
+                ownerName = s("ownerName").ifBlank { Store.DEFAULT_NAME },
                 name = s("name"),
                 trackCount = f.optJSONObject("trackCount")?.optString("integerValue")?.toIntOrNull() ?: 0,
                 cover = s("cover").ifEmpty { null },
@@ -356,7 +366,7 @@ object Cloud {
     suspend fun putEntry(period: String, name: String, ms: Long, cover: String?) {
         val user = account ?: throw CloudException("Sign in first")
         val fields = JSONObject()
-            .put("ownerName", string(name.ifBlank { "Listener" }.take(80)))
+            .put("ownerName", string(name.ifBlank { Store.DEFAULT_NAME }.take(80)))
             .put("ms", integer(ms))
             .put("cover", string(cover.orEmpty().take(500)))
             .put("updatedAt", integer(System.currentTimeMillis()))
@@ -389,7 +399,7 @@ object Cloud {
             val f = doc.optJSONObject("fields") ?: return@mapNotNull null
             LeaderEntry(
                 uid = doc.getString("name").substringAfterLast('/'),
-                name = strField(f, "ownerName").ifBlank { "Listener" },
+                name = strField(f, "ownerName").ifBlank { Store.DEFAULT_NAME },
                 ms = f.optJSONObject("ms")?.optString("integerValue")?.toLongOrNull() ?: 0L,
                 cover = strField(f, "cover").ifEmpty { null },
             )
@@ -465,7 +475,6 @@ object Cloud {
             .putString("refresh", result.getString("refreshToken"))
             .apply()
         account = user
-        if (Store.name.isBlank() && name.isNotBlank()) Store.name = name
     }
 
     private fun keep(token: String, seconds: String) {

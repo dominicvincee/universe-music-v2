@@ -82,7 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun displayName() = Store.name.ifBlank { "Listener" }
+private fun displayName() = Store.name.ifBlank { Store.DEFAULT_NAME }
 
 /** Panel samping yang muncul saat emblem di kiri atas ditekan. */
 @Composable
@@ -172,7 +172,7 @@ fun ProfileScreen(vm: AppViewModel) {
             Text("Change profile photo")
         }
         StandingSection(vm) { creatorEditing = true }
-        Text("Your name and photo are stored on this phone only.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+        Text("Your name is saved to your account and follows you when you sign in. Your photo stays on this phone.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
     }
     if (editing) {
         NameDialog("Edit name", Store.name, "Save", { editing = false }) {

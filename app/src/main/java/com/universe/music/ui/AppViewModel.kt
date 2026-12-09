@@ -5,6 +5,7 @@ import com.universe.music.data.LocalMusic
 import com.universe.music.data.Cloud
 import com.universe.music.data.CloudException
 import com.universe.music.data.Library
+import com.universe.music.data.Names
 import com.universe.music.data.PublicInfo
 import com.universe.music.data.PublicPlaylist
 import com.universe.music.data.Standing
@@ -409,6 +410,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signUp(name: String, email: String, password: String) = online {
         Cloud.signUp(name.trim(), email.trim(), password)
+        if (Store.name.isBlank() && Names.isAllowed(name)) Store.name = name.trim()
         leaveLogin()
         message = "Account created"
         syncLibrary()

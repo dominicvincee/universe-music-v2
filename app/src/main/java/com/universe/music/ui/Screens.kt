@@ -181,7 +181,7 @@ private fun Banner(vm: AppViewModel, greeting: String) {
         )
         Column(Modifier.fillMaxHeight().fillMaxWidth(.6f).padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Text(
-                "$greeting,\n${Store.name.ifBlank { "Listener" }}! ✨",
+                "$greeting,\n${Store.name.ifBlank { Store.DEFAULT_NAME }}! ✨",
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.Bold,

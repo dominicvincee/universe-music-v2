@@ -63,12 +63,14 @@ object Library {
                 folders = JSONArray(Store.folders.map { JSONObject().put("id", it.id).put("name", it.name) }).toString(),
                 deleted = JSONObject(Store.deleted.toMap()).toString(),
                 liked = encodeLiked(),
+                profileName = Store.name,
+                nameAt = Store.nameStamp,
             ),
         )
     }
 
     private suspend fun syncPublic() {
-        val owner = Store.creatorName.ifBlank { Store.name.ifBlank { Cloud.account?.name.orEmpty() } }
+        val owner = Store.creatorName.ifBlank { Store.name.ifBlank { Store.DEFAULT_NAME } }
         for (id in Store.publicRemove.toList()) {
             Cloud.unpublishPublic(id)
             Store.markPublicRemove(id, false)
@@ -120,6 +122,12 @@ object Library {
             .sortedByDescending { it.updatedAt }
         Store.replaceLibrary(playlists, folders, tombstones)
         mergeLiked(remote.liked)
+        // Nama yang tersimpan di akun dipakai kalau HP ini belum punya nama atau namanya lebih lama.
+        if (remote.profileName.isNotBlank() && Names.isAllowed(remote.profileName) &&
+            (Store.name.isBlank() || remote.nameAt > Store.nameStamp)
+        ) {
+            Store.replaceName(remote.profileName, remote.nameAt)
+        }
     }
 
     private fun encodeLiked(): String = JSONObject()
