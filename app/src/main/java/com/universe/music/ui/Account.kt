@@ -170,7 +170,7 @@ fun ProfileScreen(vm: AppViewModel) {
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Change profile photo")
         }
-        StandingSection(vm)
+        StandingSection(vm) { creatorEditing = true }
         Text("Your name and photo are stored on this phone only.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
     }
     if (editing) {
@@ -186,7 +186,7 @@ fun ProfileScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun StandingSection(vm: AppViewModel) {
+private fun StandingSection(vm: AppViewModel, onEditCreator: () -> Unit) {
     val context = LocalContext.current
     val account = Cloud.account
     val hour = 3_600_000L
@@ -241,7 +241,7 @@ private fun StandingSection(vm: AppViewModel) {
             }
             Switch(Store.topOptIn, { vm.setTopOptIn(it) })
         }
-        TextButton({ creatorEditing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+        TextButton(onEditCreator, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
             Text("Nama di playlist publik: ${Store.creatorName.ifBlank { "pakai nama profil" }}")
         }
         if (Store.creatorName.isNotBlank()) TextButton({ Store.creatorName = "" }) { Text("Pakai nama profil lagi") }
