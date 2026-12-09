@@ -167,6 +167,7 @@ fun ProfileScreen(vm: AppViewModel) {
         }
         Button({ editing = true }, shape = Chamfer, modifier = Modifier.padding(top = 16.dp)) { Text("Edit name") }
         OutlinedButton({ vm.open(Page.RecapHub) }, shape = Chamfer) { Text("Recap & Wrapped") }
+        if (Standing.isAdmin) OutlinedButton({ vm.open(Page.Admin) }, shape = Chamfer) { Text("Admin panel") }
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Change profile photo")
         }

@@ -293,6 +293,39 @@ object Cloud {
     suspend fun getGrantedBadges(uid: String): List<String> =
         strField(getFields("badges/$uid"), "ids").split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
+    // ---- Panel admin (Owner dan Developer; dijaga Firestore Rules) ----
+
+    /** Penyesuaian waktu dengar per periode (milidetik, bisa negatif), mis. {"m-2026-12": 18000000}. */
+    suspend fun getOffsets(uid: String): Map<String, Long> {
+        val o = runCatching { JSONObject(strField(getFields("adjustments/$uid"), "offsets").ifEmpty { "{}" }) }.getOrNull() ?: return emptyMap()
+        return o.keys().asSequence().associateWith { o.optLong(it) }
+    }
+
+    suspend fun putOffsets(uid: String, offsets: Map<String, Long>) {
+        val me = account ?: throw CloudException("Sign in first")
+        val fields = JSONObject()
+            .put("offsets", string(JSONObject(offsets.toMap()).toString()))
+            .put("by", string(me.uid))
+            .put("updatedAt", integer(System.currentTimeMillis()))
+        send(docRequest("adjustments/$uid").patch(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build())
+    }
+
+    suspend fun putGrantedBadges(uid: String, ids: List<String>) {
+        val fields = JSONObject().put("ids", string(ids.joinToString(",").take(200)))
+        send(docRequest("badges/$uid").patch(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build())
+    }
+
+    suspend fun logAdmin(action: String, target: String, detail: String) {
+        val me = account ?: throw CloudException("Sign in first")
+        val fields = JSONObject()
+            .put("by", string(me.uid))
+            .put("target", string(target))
+            .put("action", string(action.take(40)))
+            .put("detail", string(detail.take(200)))
+            .put("at", integer(System.currentTimeMillis()))
+        send(docRequest("adminLog").post(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build())
+    }
+
     suspend fun putEquippedBadges(ids: List<String>) {
         val user = account ?: throw CloudException("Sign in first")
         val fields = JSONObject()

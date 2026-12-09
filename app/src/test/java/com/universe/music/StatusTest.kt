@@ -6,6 +6,7 @@ import com.universe.music.data.Listen
 import com.universe.music.data.MonthTier
 import com.universe.music.data.Names
 import com.universe.music.data.Role
+import com.universe.music.data.Standing
 import com.universe.music.data.Tiers
 import com.universe.music.data.YearTier
 import java.time.LocalDate
@@ -85,5 +86,12 @@ class StatusTest {
         assertTrue(earned.containsAll(listOf("first_orbit", "marathon", "streak_7", "heartbeat", "curator", "public_voice")))
         assertFalse("streak_30" in earned)
         assertEquals(7, Badges.longestStreak(days.toSet()))
+    }
+
+    @Test
+    fun adminOffsetsAddAndNeverGoBelowZero() {
+        assertEquals(5 * hour, Standing.applyOffset(2 * hour, 3 * hour))
+        assertEquals(0L, Standing.applyOffset(hour, -5 * hour))
+        assertEquals(hour, Standing.applyOffset(hour, null))
     }
 }

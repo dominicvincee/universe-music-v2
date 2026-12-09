@@ -48,6 +48,22 @@ service cloud.firestore {
       allow delete: if request.auth != null && (id.matches(request.auth.uid + '_.*') || isModerator());
     }
 
+    function roleOf() {
+      return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        && roleOf() in ['owner', 'developer'];
+    }
+
+    function isOwner() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        && roleOf() == 'owner';
+    }
+
     function isModerator() {
       return request.auth != null
         && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
@@ -61,7 +77,26 @@ service cloud.firestore {
     }
     match /badges/{uid} {
       allow read: if request.auth != null;
-      allow write: if false;
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['ids'])
+        && request.resource.data.ids is string && request.resource.data.ids.size() <= 200;
+    }
+
+    // Penyesuaian waktu dengar dari admin: hanya Owner dan Developer yang menulis; pemilik akun boleh membaca miliknya.
+    match /adjustments/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['offsets', 'by', 'updatedAt'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.offsets is string && request.resource.data.offsets.size() <= 1000;
+    }
+
+    // Catatan aksi admin: hanya bisa ditambah, dibaca Owner.
+    match /adminLog/{id} {
+      allow create: if isAdmin() && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['by', 'target', 'action', 'detail', 'at']);
+      allow read: if isOwner();
+      allow update, delete: if false;
     }
 
     // Badge yang dipasang pemilik akun, tampil ke pengguna lain.
@@ -85,7 +120,8 @@ service cloud.firestore {
         && request.resource.data.ms is int && request.resource.data.ms >= 0
         && ((period.matches('m-[0-9]{4}-[0-9]{2}') && request.resource.data.ms <= 2678400000)
           || (period.matches('y-[0-9]{4}') && request.resource.data.ms <= 31622400000))
-        && (resource == null || request.resource.data.ms >= resource.data.ms);
+        && (resource == null || request.resource.data.ms >= resource.data.ms
+          || exists(/databases/$(database)/documents/adjustments/$(uid)));
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 

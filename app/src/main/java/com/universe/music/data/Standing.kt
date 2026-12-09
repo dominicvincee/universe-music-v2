@@ -20,6 +20,10 @@ object Standing {
     var granted by mutableStateOf<List<String>>(emptyList())
         private set
 
+    fun applyOffset(ms: Long, offset: Long?): Long = (ms + (offset ?: 0L)).coerceAtLeast(0L)
+
+    val isAdmin: Boolean get() = role == Role.Owner || role == Role.Developer
+
     fun monthPeriod(d: LocalDate) = "m-%04d-%02d".format(d.year, d.monthValue)
 
     fun yearPeriod(d: LocalDate) = "y-%04d".format(d.year)
@@ -35,8 +39,18 @@ object Standing {
         val listens = ListenLog.readAll()
         val currentMonth = RecapStats.compute(listens, RecapKind.Monthly, today.year, today.monthValue, zone)
         val currentYear = RecapStats.compute(listens, RecapKind.Yearly, today.year, 0, zone)
-        monthMs = currentMonth?.totalMs ?: 0L
-        yearMs = currentYear?.totalMs ?: 0L
+        var rawMonth = currentMonth?.totalMs ?: 0L
+        var rawYear = currentYear?.totalMs ?: 0L
+        // Penyesuaian dari admin ikut dihitung di tier, badge, dan Top Listener.
+        Cloud.account?.let { me ->
+            val offsets = runCatching { Cloud.getOffsets(me.uid) }.getOrNull()
+            if (offsets != null) {
+                rawMonth = applyOffset(rawMonth, offsets[monthPeriod(today)])
+                rawYear = applyOffset(rawYear, offsets[yearPeriod(today)])
+            }
+        }
+        monthMs = rawMonth
+        yearMs = rawYear
         Store.addEarned(
             Badges.evaluate(
                 listens, zone,

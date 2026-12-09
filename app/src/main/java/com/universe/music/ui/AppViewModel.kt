@@ -51,6 +51,7 @@ sealed interface Page {
     data object Download : Page
     data object Offline : Page
     data object RecapHub : Page
+    data object Admin : Page
     data class Recap(val kind: RecapKind, val year: Int, val month: Int, val sample: Boolean = false) : Page
     data class Shared(val code: String, val public: Boolean = false) : Page
     data class FolderPage(val id: String) : Page
@@ -181,6 +182,74 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
             }
             message = if (value) "You're on the Top Listener board" else "Removed from Top Listener"
+        }
+    }
+
+    // ---- Panel admin ----
+
+    data class AdminTarget(val uid: String, val role: com.universe.music.data.Role?, val granted: List<String>, val offsets: Map<String, Long>)
+
+    var admin by mutableStateOf<AdminTarget?>(null)
+        private set
+
+    private fun requireAdmin(): Boolean {
+        if (!Standing.isAdmin) message = "Admin only"
+        return Standing.isAdmin
+    }
+
+    fun adminLoad(uid: String) {
+        val target = uid.trim()
+        if (!requireAdmin()) return
+        if (!target.matches(Regex("[A-Za-z0-9]{10,64}"))) {
+            message = "That UID isn't valid"
+            return
+        }
+        online {
+            admin = AdminTarget(target, Cloud.getRole(target), Cloud.getGrantedBadges(target), Cloud.getOffsets(target))
+        }
+    }
+
+    fun adminToggleBadge(id: String) {
+        val cur = admin ?: return
+        if (!requireAdmin()) return
+        online {
+            val on = id in cur.granted
+            val next = if (on) cur.granted - id else cur.granted + id
+            Cloud.putGrantedBadges(cur.uid, next)
+            Cloud.logAdmin("badge", cur.uid, (if (on) "-" else "+") + id)
+            admin = cur.copy(granted = next)
+            message = if (on) "Badge removed" else "Badge granted"
+        }
+    }
+
+    /** Tambah atau kurangi waktu dengar bulan ini dan tahun ini (dalam jam, boleh negatif). */
+    fun adminAdjust(monthHours: Double, yearHours: Double) {
+        val cur = admin ?: return
+        if (!requireAdmin()) return
+        online {
+            val today = LocalDate.now()
+            val next = cur.offsets.toMutableMap()
+            fun add(key: String, hours: Double) {
+                if (hours == 0.0) return
+                next[key] = (next[key] ?: 0L) + (hours * 3_600_000).toLong()
+            }
+            add(Standing.monthPeriod(today), monthHours)
+            add(Standing.yearPeriod(today), yearHours)
+            Cloud.putOffsets(cur.uid, next)
+            Cloud.logAdmin("time", cur.uid, "month ${monthHours}h, year ${yearHours}h")
+            admin = cur.copy(offsets = next)
+            message = "Saved"
+        }
+    }
+
+    fun adminResetTime() {
+        val cur = admin ?: return
+        if (!requireAdmin()) return
+        online {
+            Cloud.putOffsets(cur.uid, emptyMap())
+            Cloud.logAdmin("time-reset", cur.uid, "all offsets cleared")
+            admin = cur.copy(offsets = emptyMap())
+            message = "Adjustments cleared"
         }
     }
 
