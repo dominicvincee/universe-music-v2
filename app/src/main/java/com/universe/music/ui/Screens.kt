@@ -136,6 +136,7 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
         item { Banner(vm, greeting) }
+        items(vm.topCards) { card -> TopListenerCard(card, vm) }
         if (Store.recent.isNotEmpty()) {
             item {
                 SectionTitle("Recently Played", "See All") { vm.open(Page.History) }
@@ -306,7 +307,8 @@ fun SearchScreen(vm: AppViewModel) {
             if (vm.publicResults.isNotEmpty()) {
                 item { SectionTitle("Playlists") }
                 items(vm.publicResults, key = { it.id }) { p ->
-                    MenuRow(Icons.AutoMirrored.Filled.QueueMusic, p.name, "By ${p.ownerName} • ${p.trackCount} songs") {
+                    val owner = vm.infoFor(p.ownerId)
+                    MenuRow(Icons.AutoMirrored.Filled.QueueMusic, p.name, "By ${nameLabel(p.ownerName, owner?.role)} • ${p.trackCount} songs") {
                         vm.open(Page.Shared(p.id, public = true))
                     }
                 }
@@ -393,17 +395,17 @@ fun LibraryScreen(vm: AppViewModel) {
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("Songs", "Playlists", "Artists", "Folders").forEachIndexed { i, name ->
+                listOf("Playlists", "Songs", "Artists", "Folders").forEachIndexed { i, name ->
                     FilterChip(selected = section == i, onClick = { section = i }, label = { Text(name) }, shape = CircleShape)
                 }
             }
         }
         when (section) {
-            0 -> {
+            1 -> {
                 if (Store.recent.isEmpty()) item { Hint("Songs you play will show up here.") }
                 trackList(vm, Store.recent.toList())
             }
-            1 -> {
+            0 -> {
                 item { MenuRow(Icons.Filled.Favorite, "Liked Songs", "${Store.liked.size} songs", Pink) { vm.open(Page.Liked) } }
                 item { MenuRow(Icons.Filled.Folder, "Offline Mode", "Music/UNIVERSE MUSIC") { vm.open(Page.Offline) } }
                 item { MenuRow(Icons.Filled.Group, "Open a friend's playlist", "Enter a share code") { joining = true } }

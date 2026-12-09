@@ -24,7 +24,7 @@ import org.json.JSONObject
 data class Account(val uid: String, val email: String, val name: String)
 
 /** Isi pustaka (playlist dan folder) di akun, tersimpan sebagai teks JSON. */
-data class CloudLibrary(val playlists: String, val folders: String, val deleted: String)
+data class CloudLibrary(val playlists: String, val folders: String, val deleted: String, val liked: String = "")
 
 /** Ringkasan playlist publik untuk hasil pencarian. */
 data class PublicPlaylist(
@@ -35,6 +35,11 @@ data class PublicPlaylist(
     val trackCount: Int,
     val cover: String?,
 )
+
+/** Info publik seseorang: peran (dari server), badge yang dipasang, dan total dengar periode ini kalau ikut Top Listener. */
+data class PublicInfo(val role: Role?, val badges: List<String>, val monthMs: Long?, val yearMs: Long?)
+
+data class LeaderEntry(val uid: String, val name: String, val ms: Long, val cover: String?)
 
 data class SharedPlaylist(val code: String, val ownerName: String, val name: String, val tracks: List<Track>)
 
@@ -147,18 +152,19 @@ object Cloud {
         if (code !in 200..299) fail(code, json)
         val fields = json.optJSONObject("fields") ?: return null
         fun value(key: String) = fields.optJSONObject(key)?.optString("stringValue").orEmpty()
-        return CloudLibrary(value("playlists"), value("folders"), value("deleted"))
+        return CloudLibrary(value("playlists"), value("folders"), value("deleted"), value("liked"))
     }
 
     suspend fun putLibrary(library: CloudLibrary) {
         val user = account ?: throw CloudException("Sign in first")
-        if (library.playlists.length + library.folders.length + library.deleted.length > 900_000) {
+        if (library.playlists.length + library.folders.length + library.deleted.length + library.liked.length > 900_000) {
             throw CloudException("Your library is too large to sync")
         }
         val fields = JSONObject()
             .put("playlists", string(library.playlists))
             .put("folders", string(library.folders))
             .put("deleted", string(library.deleted))
+            .put("liked", string(library.liked))
             .put("updatedAt", integer(System.currentTimeMillis()))
         val body = JSONObject().put("fields", fields).toString().toRequestBody(JSON)
         send(docRequest("libraries/${user.uid}").patch(body).build())
@@ -180,6 +186,7 @@ object Cloud {
             .put("ownerName", string(ownerName.ifBlank { "Listener" }.take(80)))
             .put("name", string(playlist.name.take(120)))
             .put("nameLower", string(playlist.name.take(120).lowercase(Locale.ROOT)))
+            .put("keywords", JSONObject().put("arrayValue", JSONObject().put("values", JSONArray(keywords(playlist.name).map { string(it) }))))
             .put("trackCount", integer(shared.size.toLong()))
             .put("cover", string(shared.firstOrNull()?.thumbnailUrl.orEmpty().take(500)))
             .put("tracks", string(tracks))
@@ -195,24 +202,52 @@ object Cloud {
         fail(code, runCatching { JSONObject(text) }.getOrDefault(JSONObject()))
     }
 
-    /** Cari playlist publik berdasarkan awal judul (tanpa membedakan huruf besar/kecil). */
+    /** Kata kunci pencarian: awalan (minimal 2 huruf) dari tiap kata judul, maksimal 120 entri. */
+    fun keywords(name: String): List<String> {
+        val out = LinkedHashSet<String>()
+        for (word in name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.take(10)) {
+            val w = word.take(30)
+            for (n in 2..w.length) out.add(w.substring(0, n))
+            if (w.length == 1) out.add(w)
+        }
+        return out.take(120).toList()
+    }
+
+    /** Cari playlist publik: tiap kata di judul bisa dicari dari awalnya (tanpa membedakan huruf besar/kecil). */
     suspend fun searchPublic(query: String): List<PublicPlaylist> {
         val q = query.trim().lowercase(Locale.ROOT).take(100)
         if (q.isEmpty()) return emptyList()
-        fun filter(op: String, value: String) = JSONObject().put(
-            "fieldFilter",
-            JSONObject().put("field", JSONObject().put("fieldPath", "nameLower")).put("op", op).put("value", string(value)),
+        val tokens = q.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val key = tokens.maxByOrNull { it.length }?.take(30) ?: return emptyList()
+        val byKeyword = runPublicQuery(
+            JSONObject().put(
+                "fieldFilter",
+                JSONObject().put("field", JSONObject().put("fieldPath", "keywords")).put("op", "ARRAY_CONTAINS").put("value", string(key)),
+            ),
         )
+        val byPrefix = runPublicQuery(
+            JSONObject().put(
+                "compositeFilter",
+                JSONObject().put("op", "AND").put(
+                    "filters",
+                    JSONArray()
+                        .put(JSONObject().put("fieldFilter", JSONObject().put("field", JSONObject().put("fieldPath", "nameLower")).put("op", "GREATER_THAN_OR_EQUAL").put("value", string(q))))
+                        .put(JSONObject().put("fieldFilter", JSONObject().put("field", JSONObject().put("fieldPath", "nameLower")).put("op", "LESS_THAN_OR_EQUAL").put("value", string(q + "\uf8ff")))),
+                ),
+            ),
+        )
+        val seen = HashSet<String>()
+        // Semua kata yang diketik harus ada (sebagai awalan kata) di judul.
+        return (byPrefix + byKeyword).filter { seen.add(it.id) }.filter { p ->
+            val words = p.name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
+            tokens.all { t -> words.any { it.startsWith(t) } } || p.name.lowercase(Locale.ROOT).startsWith(q)
+        }.take(20)
+    }
+
+    private suspend fun runPublicQuery(where: JSONObject): List<PublicPlaylist> {
         val structured = JSONObject()
             .put("from", JSONArray().put(JSONObject().put("collectionId", "publicPlaylists")))
-            .put(
-                "where",
-                JSONObject().put(
-                    "compositeFilter",
-                    JSONObject().put("op", "AND")
-                        .put("filters", JSONArray().put(filter("GREATER_THAN_OR_EQUAL", q)).put(filter("LESS_THAN_OR_EQUAL", q + "\uf8ff"))),
-                ),
-            )
+            .put("where", where)
             .put("limit", 20)
         val body = JSONObject().put("structuredQuery", structured).toString().toRequestBody(JSON)
         val request = Request.Builder()
@@ -239,6 +274,104 @@ object Cloud {
                 cover = s("cover").ifEmpty { null },
             )
         }
+    }
+
+    private fun strField(fields: JSONObject?, key: String) = fields?.optJSONObject(key)?.optString("stringValue").orEmpty()
+
+    private suspend fun getFields(path: String): JSONObject? {
+        val (code, text) = call(docRequest(path).get().build())
+        if (code == 404) return null
+        val json = runCatching { JSONObject(text.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+        if (code !in 200..299) fail(code, json)
+        return json.optJSONObject("fields") ?: JSONObject()
+    }
+
+    /** Peran sendiri atau orang lain; null = user biasa. Hanya bisa diubah lewat Firebase Console. */
+    suspend fun getRole(uid: String): Role? = Role.parse(strField(getFields("roles/$uid"), "role"))
+
+    /** Badge khusus yang diberikan pemilik (koleksi badges, diubah lewat Console). */
+    suspend fun getGrantedBadges(uid: String): List<String> =
+        strField(getFields("badges/$uid"), "ids").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    suspend fun putEquippedBadges(ids: List<String>) {
+        val user = account ?: throw CloudException("Sign in first")
+        val fields = JSONObject()
+            .put("badges", string(ids.joinToString(",").take(80)))
+            .put("updatedAt", integer(System.currentTimeMillis()))
+        send(docRequest("publicProfiles/${user.uid}").patch(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build())
+    }
+
+    private val infoCache = HashMap<String, Pair<Long, PublicInfo>>()
+
+    /** Peran, badge, dan total dengar seseorang untuk ditampilkan di samping namanya (disimpan 5 menit). */
+    suspend fun publicInfo(uid: String, monthPeriod: String, yearPeriod: String): PublicInfo {
+        val now = System.currentTimeMillis()
+        infoCache[uid]?.let { (at, info) -> if (now - at < 300_000) return info }
+        fun ms(f: JSONObject?) = f?.optJSONObject("ms")?.optString("integerValue")?.toLongOrNull()
+        val info = PublicInfo(
+            role = runCatching { getRole(uid) }.getOrNull(),
+            badges = runCatching { strField(getFields("publicProfiles/$uid"), "badges") }.getOrDefault("")
+                .split(',').map { it.trim() }.filter { it.isNotEmpty() }.take(3),
+            monthMs = runCatching { ms(getFields("leaderboards/$monthPeriod/entries/$uid")) }.getOrNull(),
+            yearMs = runCatching { ms(getFields("leaderboards/$yearPeriod/entries/$uid")) }.getOrNull(),
+        )
+        infoCache[uid] = now to info
+        return info
+    }
+
+    /** Menyetor total dengar periode ini ke papan Top Listener (hanya kalau pengguna memilih ikut). */
+    suspend fun putEntry(period: String, name: String, ms: Long, cover: String?) {
+        val user = account ?: throw CloudException("Sign in first")
+        val fields = JSONObject()
+            .put("ownerName", string(name.ifBlank { "Listener" }.take(80)))
+            .put("ms", integer(ms))
+            .put("cover", string(cover.orEmpty().take(500)))
+            .put("updatedAt", integer(System.currentTimeMillis()))
+        send(docRequest("leaderboards/$period/entries/${user.uid}").patch(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build())
+    }
+
+    suspend fun deleteEntry(period: String) {
+        val user = account ?: return
+        val (code, text) = call(docRequest("leaderboards/$period/entries/${user.uid}").delete().build())
+        if (code == 404 || code in 200..299) return
+        fail(code, runCatching { JSONObject(text) }.getOrDefault(JSONObject()))
+    }
+
+    /** Peringkat teratas sebuah periode. */
+    suspend fun topEntries(period: String, limit: Int = 5): List<LeaderEntry> {
+        val structured = JSONObject()
+            .put("from", JSONArray().put(JSONObject().put("collectionId", "entries")))
+            .put("orderBy", JSONArray().put(JSONObject().put("field", JSONObject().put("fieldPath", "ms")).put("direction", "DESCENDING")))
+            .put("limit", limit)
+        val request = Request.Builder()
+            .url("https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents/leaderboards/$period:runQuery")
+            .header("Authorization", "Bearer ${token()}")
+            .post(JSONObject().put("structuredQuery", structured).toString().toRequestBody(JSON))
+            .build()
+        val (code, text) = call(request)
+        if (code !in 200..299) fail(code, runCatching { JSONObject(text.trim().removePrefix("[").removeSuffix("]")) }.getOrDefault(JSONObject()))
+        val array = runCatching { JSONArray(text) }.getOrDefault(JSONArray())
+        return (0 until array.length()).mapNotNull { i ->
+            val doc = array.getJSONObject(i).optJSONObject("document") ?: return@mapNotNull null
+            val f = doc.optJSONObject("fields") ?: return@mapNotNull null
+            LeaderEntry(
+                uid = doc.getString("name").substringAfterLast('/'),
+                name = strField(f, "ownerName").ifBlank { "Listener" },
+                ms = f.optJSONObject("ms")?.optString("integerValue")?.toLongOrNull() ?: 0L,
+                cover = strField(f, "cover").ifEmpty { null },
+            )
+        }
+    }
+
+    /** Laporan playlist publik; satu laporan per pelapor per playlist (mengirim lagi menimpa yang lama). */
+    suspend fun report(publicId: String, reason: String) {
+        val user = account ?: throw CloudException("Sign in first")
+        val fields = JSONObject()
+            .put("reporterId", string(user.uid))
+            .put("playlistId", string(publicId))
+            .put("reason", string(reason.take(200)))
+            .put("createdAt", integer(System.currentTimeMillis()))
+        send(docRequest("reports/${user.uid}_$publicId").patch(JSONObject().put("fields", fields).toString().toRequestBody(JSON)).build())
     }
 
     suspend fun fetchPublic(id: String): SharedPlaylist {

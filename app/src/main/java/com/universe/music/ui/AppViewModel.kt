@@ -5,7 +5,12 @@ import com.universe.music.data.LocalMusic
 import com.universe.music.data.Cloud
 import com.universe.music.data.CloudException
 import com.universe.music.data.Library
+import com.universe.music.data.PublicInfo
 import com.universe.music.data.PublicPlaylist
+import com.universe.music.data.Standing
+import com.universe.music.data.TopCard
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 import com.universe.music.data.SharedPlaylist
 import android.app.Application
 import android.content.ComponentName
@@ -121,6 +126,72 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             sync(controller)
         }, ContextCompat.getMainExecutor(app))
         syncLibrary()
+        refreshStanding()
+        viewModelScope.launch {
+            while (true) {
+                delay(15 * 60_000L)
+                refreshStanding()
+            }
+        }
+    }
+
+    // ---- Tier, peran, badge, Top Listener ----
+
+    var topCards by mutableStateOf<List<TopCard>>(emptyList())
+        private set
+    private val infos = mutableStateMapOf<String, PublicInfo>()
+
+    fun infoFor(uid: String): PublicInfo? = infos[uid]
+
+    /** Peran dan badge orang lain untuk ditampilkan di samping namanya. */
+    fun loadInfo(uid: String) {
+        if (uid.isBlank() || Cloud.account == null || infos.containsKey(uid)) return
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            runCatching { Cloud.publicInfo(uid, Standing.monthPeriod(today), Standing.yearPeriod(today)) }
+                .getOrNull()?.let { infos[uid] = it }
+        }
+    }
+
+    fun refreshStanding() {
+        viewModelScope.launch {
+            try {
+                Standing.refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            topCards = if (Cloud.account == null) emptyList() else Standing.cards()
+            topCards.forEach { card -> card.entries.forEach { loadInfo(it.uid) } }
+        }
+    }
+
+    fun setTopOptIn(value: Boolean) {
+        if (value && Cloud.account == null) {
+            message = "Sign in to join Top Listener"
+            open(Page.Login)
+            return
+        }
+        Store.topOptIn = value
+        viewModelScope.launch {
+            try {
+                if (value) Standing.refresh() else Standing.withdraw()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            message = if (value) "You're on the Top Listener board" else "Removed from Top Listener"
+        }
+    }
+
+    fun toggleBadge(id: String) {
+        val now = Store.equipped.toList()
+        when {
+            id in now -> Store.setEquipped(now - id)
+            now.size >= 3 -> message = "You can show up to 3 badges"
+            else -> Store.setEquipped(now + id)
+        }
+        viewModelScope.launch { runCatching { Cloud.putEquippedBadges(Store.equipped.toList()) } }
     }
 
     private fun sync(p: Player) {
@@ -264,6 +335,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         leaveLogin()
         message = "Signed in"
         syncLibrary()
+        refreshStanding()
     }
 
     fun signUp(name: String, email: String, password: String) = online {
@@ -271,6 +343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         leaveLogin()
         message = "Account created"
         syncLibrary()
+        refreshStanding()
     }
 
     fun resetPassword(email: String) = online {
@@ -302,11 +375,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = "Couldn't save your playlists (${e.message}). Connect and try again."
             return@online
         }
+        if (Store.topOptIn) Standing.withdraw()
         Cloud.signOut()
         Library.reset()
+        topCards = emptyList()
         Store.clearLibrary()
         publicResults = emptyList()
         message = "Signed out"
+    }
+
+    /** Kirim laporan playlist publik ke moderator. */
+    fun report(publicId: String, reason: String) = online {
+        Cloud.report(publicId, reason)
+        message = "Thanks, we'll take a look"
     }
 
     fun setPublic(id: String, value: Boolean) {
@@ -446,6 +527,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 emptyList()
             }
+            publicResults.take(10).forEach { loadInfo(it.ownerId) }
         }
     }
 

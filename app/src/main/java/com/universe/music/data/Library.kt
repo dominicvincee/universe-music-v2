@@ -62,12 +62,13 @@ object Library {
                 playlists = encode(Store.playlists.toList()).toString(),
                 folders = JSONArray(Store.folders.map { JSONObject().put("id", it.id).put("name", it.name) }).toString(),
                 deleted = JSONObject(Store.deleted.toMap()).toString(),
+                liked = encodeLiked(),
             ),
         )
     }
 
     private suspend fun syncPublic() {
-        val owner = Store.name.ifBlank { Cloud.account?.name.orEmpty() }
+        val owner = Store.creatorName.ifBlank { Store.name.ifBlank { Cloud.account?.name.orEmpty() } }
         for (id in Store.publicRemove.toList()) {
             Cloud.unpublishPublic(id)
             Store.markPublicRemove(id, false)
@@ -118,6 +119,43 @@ object Library {
             .map { if (it.folderId != null && it.folderId !in ids) it.copy(folderId = null) else it }
             .sortedByDescending { it.updatedAt }
         Store.replaceLibrary(playlists, folders, tombstones)
+        mergeLiked(remote.liked)
+    }
+
+    private fun encodeLiked(): String = JSONObject()
+        .put(
+            "tracks",
+            JSONArray(
+                Store.liked.filterNot { LocalMusic.isLocal(it.id) }.map {
+                    JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist).put("thumb", it.thumbnailUrl.orEmpty())
+                },
+            ),
+        )
+        .put("at", JSONObject(Store.likedAt.toMap()))
+        .put("gone", JSONObject(Store.likedGone.toMap()))
+        .toString()
+
+    private fun mergeLiked(text: String) {
+        val o = runCatching { JSONObject(text) }.getOrNull() ?: return
+        val at = HashMap<String, Long>(Store.likedAt)
+        val gone = HashMap<String, Long>(Store.likedGone)
+        o.optJSONObject("at")?.let { x -> x.keys().forEach { k -> at[k] = maxOf(at[k] ?: 0L, x.optLong(k)) } }
+        o.optJSONObject("gone")?.let { x -> x.keys().forEach { k -> gone[k] = maxOf(gone[k] ?: 0L, x.optLong(k)) } }
+        val byId = LinkedHashMap<String, Track>()
+        Store.liked.forEach { byId[it.id] = it }
+        o.optJSONArray("tracks")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val t = arr.getJSONObject(i)
+                val id = t.getString("id")
+                byId.putIfAbsent(id, Track(id, t.getString("title"), t.getString("artist"), t.optString("thumb").ifEmpty { null }))
+            }
+        }
+        val alive = byId.values
+            .filter { (at[it.id] ?: 0L) > (gone[it.id] ?: 0L) }
+            .sortedByDescending { at[it.id] ?: 0L }
+        val keepAt = at.filterKeys { id -> alive.any { it.id == id } }
+        val keepGone = gone.filter { (id, ts) -> ts > (at[id] ?: 0L) }
+        Store.replaceLiked(alive, keepAt, keepGone)
     }
 
     private fun encode(list: List<Playlist>) = JSONArray(

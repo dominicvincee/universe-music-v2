@@ -27,10 +27,11 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
         && (
-          request.resource.data.keys().hasOnly(['playlists', 'folders', 'deleted', 'updatedAt'])
+          request.resource.data.keys().hasOnly(['playlists', 'folders', 'deleted', 'liked', 'updatedAt'])
           && request.resource.data.playlists is string && request.resource.data.playlists.size() <= 900000
           && request.resource.data.folders is string && request.resource.data.folders.size() <= 50000
-          && request.resource.data.deleted is string && request.resource.data.deleted.size() <= 50000);
+          && request.resource.data.deleted is string && request.resource.data.deleted.size() <= 50000
+          && request.resource.data.liked is string && request.resource.data.liked.size() <= 300000);
     }
 
     // Playlist publik: semua yang login boleh mencari dan membuka; hanya pemilik yang menulis.
@@ -39,12 +40,64 @@ service cloud.firestore {
       allow create, update: if request.auth != null
         && id.matches(request.auth.uid + '_.*')
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['ownerId', 'ownerName', 'name', 'nameLower', 'trackCount', 'cover', 'tracks', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['ownerId', 'ownerName', 'name', 'nameLower', 'keywords', 'trackCount', 'cover', 'tracks', 'updatedAt'])
         && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 80
         && request.resource.data.name is string && request.resource.data.name.size() <= 120
         && request.resource.data.nameLower is string && request.resource.data.nameLower.size() <= 120
         && request.resource.data.tracks is string && request.resource.data.tracks.size() <= 200000;
-      allow delete: if request.auth != null && id.matches(request.auth.uid + '_.*');
+      allow delete: if request.auth != null && (id.matches(request.auth.uid + '_.*') || isModerator());
+    }
+
+    function isModerator() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role in ['owner', 'moderator'];
+    }
+
+    // Peran dan badge khusus: semua yang login boleh membaca, hanya bisa diubah lewat Firebase Console.
+    match /roles/{uid} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    match /badges/{uid} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Badge yang dipasang pemilik akun, tampil ke pengguna lain.
+    match /publicProfiles/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['badges', 'updatedAt'])
+        && request.resource.data.badges is string
+        && request.resource.data.badges.matches('^[a-z0-9_,]{0,80}$');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Papan Top Listener. Entri hanya bisa ditulis pemiliknya, total tidak boleh turun,
+    // dan tidak boleh melebihi lama periodenya (bulan 31 hari, tahun 366 hari).
+    match /leaderboards/{period}/entries/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['ownerName', 'ms', 'cover', 'updatedAt'])
+        && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 80
+        && request.resource.data.cover is string && request.resource.data.cover.size() <= 500
+        && request.resource.data.ms is int && request.resource.data.ms >= 0
+        && ((period.matches('m-[0-9]{4}-[0-9]{2}') && request.resource.data.ms <= 2678400000)
+          || (period.matches('y-[0-9]{4}') && request.resource.data.ms <= 31622400000))
+        && (resource == null || request.resource.data.ms >= resource.data.ms);
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Laporan playlist publik: satu per pelapor per playlist; hanya owner/moderator yang bisa membaca.
+    match /reports/{id} {
+      allow create, update: if request.auth != null
+        && id == request.auth.uid + '_' + request.resource.data.playlistId
+        && request.resource.data.keys().hasOnly(['reporterId', 'playlistId', 'reason', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 200;
+      allow read: if isModerator();
+      allow delete: if isModerator();
     }
   }
 }

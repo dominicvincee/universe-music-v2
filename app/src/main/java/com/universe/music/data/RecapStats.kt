@@ -125,6 +125,26 @@ object RecapText {
         }
     }
 
+    /** Angka besar di Recap: bulanan dihitung dalam detik, tahunan dalam menit. */
+    fun bigCount(r: RecapReport): Long =
+        if (r.kind == RecapKind.Yearly) r.totalMs / 60_000 else r.totalMs / 1000
+
+    fun bigUnit(r: RecapReport): String = if (r.kind == RecapKind.Yearly) "menit" else "detik"
+
+    /** Angka besar lengkap dengan satuan, mis. "1.234.567 detik" atau "45.210 menit". */
+    fun headline(r: RecapReport): String = "${grouped(bigCount(r))} ${bigUnit(r)}"
+
+    /** Kalimat pembanding di bawah angka besar. */
+    fun scale(r: RecapReport): String {
+        val days = r.totalMs / 86_400_000
+        val tail = if (days >= 1) ", atau lebih dari $days hari non-stop" else ""
+        return if (r.kind == RecapKind.Yearly) {
+            "Itu setara dengan sekitar ${grouped(r.totalMs / 3_600_000)} jam$tail mendengarkan musik!"
+        } else {
+            "Itu setara dengan sekitar ${grouped(r.totalMs / 60_000)} menit$tail mendengarkan musik!"
+        }
+    }
+
     /** Label singkat untuk sumbu grafik: "3j" atau "45m". */
     fun short(ms: Long): String = if (ms >= 3_600_000) "${ms / 3_600_000}j" else "${ms / 60_000}m"
 

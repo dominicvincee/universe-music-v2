@@ -673,7 +673,7 @@ private fun TotalSlide(r: RecapReport) = SlideBox {
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                RecapText.duration(r.totalMs, lines = true),
+                RecapText.headline(r),
                 style = TextStyle(brush = NumberBrush, fontSize = 45.sp, lineHeight = 47.sp, fontWeight = FontWeight.Black),
                 textAlign = TextAlign.Center,
             )
@@ -937,8 +937,6 @@ private fun SummarySlide(
 @Composable
 private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit) {
     val yearly = r.kind == RecapKind.Yearly
-    val minutes = r.totalMs / 60_000
-    val days = r.totalMs / 86_400_000
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -970,20 +968,19 @@ private fun SummaryContent(r: RecapReport, sample: Boolean, onSeeAll: () -> Unit
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Icon(Icons.Filled.Timer, null, tint = Teal, modifier = Modifier.size(30.dp))
                     Text(
-                        RecapText.grouped(r.totalMs / 1000),
+                        RecapText.grouped(RecapText.bigCount(r)),
                         style = TextStyle(brush = NumberBrush, fontSize = 37.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
-                Text(if (yearly) "detik dalam setahun!" else "detik dalam sebulan!", fontSize = 14.sp, color = Color.White)
+                Text(if (yearly) "menit dalam setahun!" else "detik dalam sebulan!", fontSize = 14.sp, color = Color.White)
             }
         }
         Glass(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC94D), modifier = Modifier.size(28.dp))
                 Text(
-                    "Itu setara dengan sekitar ${RecapText.grouped(minutes)} menit" +
-                        (if (days >= 1) ", atau lebih dari $days hari non-stop" else "") + " mendengarkan musik!",
+                    RecapText.scale(r),
                     fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 9.dp),
                 )
             }

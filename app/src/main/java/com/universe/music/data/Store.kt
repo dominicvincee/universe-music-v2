@@ -119,6 +119,14 @@ object Store {
                 )
             },
         )
+        creatorState = prefs.getString("creatorName", "").orEmpty()
+        topOptInState = prefs.getBoolean("topOptIn", false)
+        readArray("earned").let { a -> earned.addAll(List(a.length()) { a.getString(it) }) }
+        readArray("equipped").let { a -> equipped.addAll(List(a.length()) { a.getString(it) }.take(3)) }
+        readObject("likedAt")?.let { o -> o.keys().forEach { k -> likedAt[k] = o.optLong(k) } }
+        readObject("likedGone")?.let { o -> o.keys().forEach { k -> likedGone[k] = o.optLong(k) } }
+        // Like lama dari versi sebelumnya belum punya waktu; dianggap baru saja, supaya tidak hilang saat digabung.
+        liked.filter { it.id !in likedAt }.forEach { likedAt[it.id] = now() }
         readObject("deleted")?.let { o -> o.keys().forEach { k -> deleted[k] = o.optLong(k) } }
         readObject("publicSynced")?.let { o -> o.keys().forEach { k -> publicSynced[k] = o.optLong(k) } }
         val r = readArray("publicRemove")
@@ -128,9 +136,79 @@ object Store {
     fun isLiked(id: String) = liked.any { it.id == id }
 
     fun toggleLike(track: Track) {
-        if (!liked.removeAll { it.id == track.id }) liked.add(0, track)
-        save("liked", liked.toJson())
+        if (liked.removeAll { it.id == track.id }) {
+            likedGone[track.id] = now()
+            likedAt.remove(track.id)
+        } else {
+            liked.add(0, track)
+            likedAt[track.id] = now()
+            likedGone.remove(track.id)
+        }
+        saveLiked()
+        if (!quiet) Library.changed()
     }
+
+    /** Kapan tiap lagu di-like / di-unlike, supaya penggabungan dengan akun tahu mana yang terbaru. */
+    val likedAt = mutableMapOf<String, Long>()
+    val likedGone = mutableMapOf<String, Long>()
+
+    private fun saveLiked() {
+        save("liked", liked.toJson())
+        prefs.edit()
+            .putString("likedAt", JSONObject(likedAt.toMap()).toString())
+            .putString("likedGone", JSONObject(likedGone.toMap()).toString())
+            .apply()
+    }
+
+    fun replaceLiked(tracks: List<Track>, at: Map<String, Long>, gone: Map<String, Long>) {
+        quiet = true
+        try {
+            liked.clear(); liked.addAll(tracks)
+            likedAt.clear(); likedAt.putAll(at)
+            likedGone.clear(); likedGone.putAll(gone)
+            saveLiked()
+        } finally {
+            quiet = false
+        }
+    }
+
+    /** Ikut papan Top Listener (nama dan total dengar terlihat oleh pengguna lain). Bawaan: mati. */
+    private var topOptInState by mutableStateOf(false)
+    var topOptIn: Boolean
+        get() = topOptInState
+        set(value) {
+            topOptInState = value
+            prefs.edit().putBoolean("topOptIn", value).apply()
+        }
+
+    /** Badge yang pernah terbuka (permanen) dan yang dipasang (maksimal 3). */
+    val earned = mutableStateListOf<String>()
+    val equipped = mutableStateListOf<String>()
+
+    fun addEarned(ids: Collection<String>) {
+        val fresh = ids.filter { it !in earned }
+        if (fresh.isEmpty()) return
+        earned.addAll(fresh)
+        prefs.edit().putString("earned", JSONArray(earned.toList()).toString()).apply()
+    }
+
+    fun setEquipped(ids: List<String>) {
+        equipped.clear(); equipped.addAll(ids.distinct().take(3))
+        prefs.edit().putString("equipped", JSONArray(equipped.toList()).toString()).apply()
+    }
+
+    /** Nama pembuat di playlist publik; kosong berarti memakai nama profil. */
+    private var creatorState by mutableStateOf("")
+    var creatorName: String
+        get() = creatorState
+        set(value) {
+            creatorState = value.trim().take(40)
+            prefs.edit().putString("creatorName", creatorState).apply()
+            // Semua playlist publik diunggah ulang dengan nama baru.
+            publicSynced.clear()
+            prefs.edit().remove("publicSynced").apply()
+            Library.changed()
+        }
 
     fun addRecent(track: Track) {
         if (privateSession) return
@@ -293,7 +371,12 @@ object Store {
         try {
             playlists.clear(); folders.clear()
             deleted.clear(); publicSynced.clear(); publicRemove.clear()
-            savePlaylists(); saveFolders()
+            liked.clear(); likedAt.clear(); likedGone.clear()
+            savePlaylists(); saveFolders(); saveLiked()
+            creatorState = ""
+            topOptInState = false
+            equipped.clear()
+            prefs.edit().remove("creatorName").putBoolean("topOptIn", false).remove("equipped").apply()
             prefs.edit().remove("deleted").remove("publicSynced").remove("publicRemove").apply()
         } finally {
             quiet = false

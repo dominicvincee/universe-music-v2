@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universe.music.data.Cloud
 import com.universe.music.data.Store
+import com.universe.music.data.Tiers
+import androidx.compose.material3.AlertDialog
 
 @Composable
 fun LoginScreen(vm: AppViewModel) {
@@ -96,22 +98,52 @@ fun SharedScreen(vm: AppViewModel, code: String, public: Boolean = false) {
     LaunchedEffect(code) { vm.loadShared(code, public) }
     val state = vm.shared
     val playlist = state.playlist?.takeIf { it.code == code }
+    var reporting by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             TopBar(vm, playlist?.name ?: "Shared playlist")
             StateNotice(Loadable(loading = state.loading, error = state.error)) { vm.loadShared(code, public) }
             if (playlist != null) {
-                Text(
-                    "By ${playlist.ownerName} • ${playlist.tracks.size} songs",
-                    color = Dim,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
+                val ownerId = if (public) code.substringBefore('_') else ""
+                LaunchedEffect(ownerId) { vm.loadInfo(ownerId) }
+                val info = vm.infoFor(ownerId)
+                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("By ", color = Dim)
+                    NameTag(
+                        playlist.ownerName,
+                        info?.role,
+                        info?.let { Tiers.shown(it.monthMs ?: 0L, it.yearMs ?: 0L) },
+                        fontSize = 14.sp,
+                        iconSize = 24.dp,
+                    )
+                    Text(" • ${playlist.tracks.size} songs", color = Dim)
+                }
+                if (info != null) BadgeRow(info.badges, Modifier.padding(start = 20.dp, top = 6.dp))
                 Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button({ vm.play(playlist.tracks) }, enabled = playlist.tracks.isNotEmpty()) { Text("Play") }
                     OutlinedButton({
                         Store.importPlaylist(playlist.name, playlist.tracks)
                         vm.message = "Saved to your library"
                     }) { Text("Save to library") }
+                    if (public) TextButton({ reporting = true }) { Text("Report", color = Dim) }
+                }
+                if (reporting) {
+                    AlertDialog(
+                        onDismissRequest = { reporting = false },
+                        title = { Text("Report this playlist") },
+                        text = {
+                            Column {
+                                listOf("Inappropriate name or content", "Spam", "Copyright concern", "Something else").forEach { reason ->
+                                    TextButton({
+                                        reporting = false
+                                        vm.report(code, reason)
+                                    }) { Text(reason) }
+                                }
+                            }
+                        },
+                        confirmButton = {},
+                        dismissButton = { TextButton({ reporting = false }) { Text("Cancel") } },
+                    )
                 }
             }
         }

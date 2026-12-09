@@ -68,6 +68,13 @@ import coil3.SingletonImageLoader
 import com.universe.music.Sources
 import com.universe.music.data.LyricsRepository
 import com.universe.music.data.Store
+import com.universe.music.data.Badges
+import com.universe.music.data.Names
+import com.universe.music.data.Standing
+import com.universe.music.data.Tiers
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import com.universe.music.player.AudioSession
 import com.universe.music.source.Quality
 import java.io.File
@@ -120,6 +127,7 @@ fun ProfileScreen(vm: AppViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
+    var creatorEditing by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -147,7 +155,11 @@ fun ProfileScreen(vm: AppViewModel) {
     ) {
         TopBar(vm, "Profile")
         Avatar(128.dp)
-        Text(displayName(), fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(12.dp))
+        NameTag(
+            displayName(), Standing.role, Tiers.shown(Standing.monthMs, Standing.yearMs),
+            fontSize = 24.sp, iconSize = 40.dp, modifier = Modifier.padding(12.dp),
+        )
+        BadgeRow(Store.equipped.toList(), Modifier.padding(bottom = 8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Stat(Store.playlists.size, "Playlist")
             Stat(Store.liked.size, "Liked")
@@ -158,9 +170,95 @@ fun ProfileScreen(vm: AppViewModel) {
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Change profile photo")
         }
+        StandingSection(vm)
         Text("Your name and photo are stored on this phone only.", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
     }
-    if (editing) NameDialog("Edit name", Store.name, "Save", { editing = false }) { Store.name = it }
+    if (editing) {
+        NameDialog("Edit name", Store.name, "Save", { editing = false }) {
+            if (Names.isAllowed(it)) Store.name = it else vm.message = "That name isn't allowed"
+        }
+    }
+    if (creatorEditing) {
+        NameDialog("Name on public playlists", Store.creatorName, "Save", { creatorEditing = false }) {
+            if (Names.isAllowed(it)) Store.creatorName = it else vm.message = "That name isn't allowed"
+        }
+    }
+}
+
+@Composable
+private fun StandingSection(vm: AppViewModel) {
+    val context = LocalContext.current
+    val account = Cloud.account
+    val hour = 3_600_000L
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Tier", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        val month = Tiers.month(Standing.monthMs)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TierIcon(month, 36.dp)
+            Column(Modifier.padding(start = 10.dp)) {
+                Text("Bulan ini: ${month.label} • ${Standing.monthMs / hour} jam", fontWeight = FontWeight.SemiBold)
+                val next = Tiers.nextMonth(Standing.monthMs)
+                Text(
+                    if (next == null) "Tier tertinggi bulan ini" else "Tinggal ${(next.second + hour - 1) / hour} jam lagi ke ${next.first.label}",
+                    color = Dim, fontSize = 12.sp,
+                )
+            }
+        }
+        val year = Tiers.year(Standing.yearMs)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (year != null) TierIcon(year, 36.dp)
+            Column(Modifier.padding(start = if (year != null) 10.dp else 0.dp)) {
+                Text("Tahun ini: ${year?.label ?: "belum ada tier"} • ${Standing.yearMs / hour} jam", fontWeight = FontWeight.SemiBold)
+                val next = Tiers.nextYear(Standing.yearMs)
+                if (next != null) Text("Tinggal ${(next.second + hour - 1) / hour} jam lagi ke ${next.first.label}", color = Dim, fontSize = 12.sp)
+            }
+        }
+
+        Text("Badge", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp))
+        Text("Pilih sampai 3 badge untuk dipajang.", color = Dim, fontSize = 12.sp)
+        val owned = (Store.earned.toList() + Standing.granted).distinct()
+        Badges.all.forEach { badge ->
+            val has = badge.id in owned
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(badge.name, fontWeight = FontWeight.SemiBold, color = if (has) Color.White else Dim)
+                    Text(badge.how, color = Dim, fontSize = 12.sp)
+                }
+                if (has) {
+                    val on = badge.id in Store.equipped
+                    TextButton({ vm.toggleBadge(badge.id) }) { Text(if (on) "Lepas" else "Pasang") }
+                } else {
+                    Text("Terkunci", color = Dim, fontSize = 12.sp)
+                }
+            }
+        }
+
+        Text("Top Listener", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Tampil di papan Top Listener")
+                Text("Nama dan total dengarmu terlihat oleh pengguna yang login. Bawaan: mati.", color = Dim, fontSize = 12.sp)
+            }
+            Switch(Store.topOptIn, { vm.setTopOptIn(it) })
+        }
+        TextButton({ creatorEditing = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+            Text("Nama di playlist publik: ${Store.creatorName.ifBlank { "pakai nama profil" }}")
+        }
+        if (Store.creatorName.isNotBlank()) TextButton({ Store.creatorName = "" }) { Text("Pakai nama profil lagi") }
+        if (account != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("UID", color = Dim, fontSize = 12.sp)
+                    Text(account.uid, fontSize = 12.sp)
+                }
+                TextButton({
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("UID", account.uid))
+                    vm.message = "UID copied"
+                }) { Text("Salin") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -187,7 +285,7 @@ fun SettingsScreen(vm: AppViewModel, showBack: Boolean = true) {
             ) {
                 Avatar(68.dp)
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(displayName(), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    NameTag(displayName(), Standing.role, Tiers.shown(Standing.monthMs, Standing.yearMs), fontSize = 19.sp, iconSize = 30.dp)
                     Text(Cloud.account?.email ?: "Local profile", color = Dim, fontSize = 13.sp)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
